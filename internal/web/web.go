@@ -212,11 +212,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users", s.auth.Require(s.listUsers))
 	mux.HandleFunc("DELETE /api/users/{id}", s.auth.Require(s.deleteUser))
 
-	// Installation data is account-scoped for signed-in users. Anonymous
-	// visitors see the whole published catalogue (no account to scope to).
+	// Installation data is account-scoped and never exposed to guests.
 	// The legacy public path is kept as an alias of the same handler.
-	mux.HandleFunc("GET /api/install/apps", s.auth.Optional(s.installApps))
-	mux.HandleFunc("GET /api/public/apps", s.auth.Optional(s.installApps))
+	mux.HandleFunc("GET /api/install/apps", s.auth.Require(s.installApps))
+	mux.HandleFunc("GET /api/public/apps", s.auth.Require(s.installApps))
 	mux.HandleFunc("GET /install/manifest.webmanifest", s.installManifest)
 	mux.HandleFunc("GET /manifest/{id}", s.manifest)
 	mux.HandleFunc("GET /genPlist", s.genPlist) // public, stateless builtin plist API (palera.in-compatible)
@@ -315,9 +314,10 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// publicSummary exposes aggregate counts for the anonymous overview. It never
-// returns per-user records: job logs, errors and account ownership stay behind
-// the authenticated endpoints.
+// publicSummary exposes counts for the anonymous overview, restricted to what
+// a guest can actually see: the built-in default source and the public app
+// catalogue. Account-owned sources, signing jobs, saved configs and published
+// artifacts stay behind authenticated endpoints.
 func (s *Server) publicSummary(w http.ResponseWriter, _ *http.Request) {
 	out := struct {
 		Sources        int `json:"sources"`
@@ -330,28 +330,17 @@ func (s *Server) publicSummary(w http.ResponseWriter, _ *http.Request) {
 	}{}
 	s.st.View(func(d *store.Data) {
 		for _, src := range d.Sources {
+			if strings.TrimSpace(src.OwnerID) != "" {
+				continue // account-owned source: not visible to guests
+			}
 			out.Sources++
 			if src.Enabled {
 				out.EnabledSources++
 			}
 		}
-		configured := map[string]bool{}
-		for _, c := range d.AppConfigs {
-			if c != nil {
-				configured[c.AppID] = true
-			}
-		}
+		// App metadata comes from the default source and is public, but saved
+		// configs, signing results and artifacts belong to accounts.
 		out.Apps = len(d.Apps)
-		out.ConfiguredApps = len(configured)
-		for _, j := range d.Jobs {
-			switch j.Status {
-			case "succeeded":
-				out.SucceededJobs++
-			case "failed":
-				out.FailedJobs++
-			}
-		}
-		out.Artifacts = len(d.Artifacts)
 	})
 	writeJSON(w, http.StatusOK, out)
 }
@@ -434,6 +423,11 @@ func (s *Server) listSources(w http.ResponseWriter, _ *http.Request, u *store.Us
 			return items[i].ID < items[j].ID
 		})
 		for _, v := range items {
+			// Guests see only the built-in default source (created at startup
+			// with no owner); sources added by accounts stay private.
+			if u == nil && strings.TrimSpace(v.OwnerID) != "" {
+				continue
+			}
 			// Guests have no personal interval override; they see the source default.
 			var myInterval int
 			if u != nil {
@@ -1060,9 +1054,9 @@ func (s *Server) installApps(w http.ResponseWriter, r *http.Request, u *store.Us
 	s.st.View(func(d *store.Data) {
 		for _, a := range d.Artifacts {
 			// Signed-in users see only their own installs (admins see all).
-			// A guest has no account to scope to, so the published catalogue
-			// is shown in full.
-			if u != nil && u.Role != "admin" && a.UserID != u.ID {
+			// The route is authenticated, so u is never nil here; the guard
+			// keeps the handler safe if it is ever called directly.
+			if u == nil || (u.Role != "admin" && a.UserID != u.ID) {
 				continue
 			}
 			name := a.DisplayName

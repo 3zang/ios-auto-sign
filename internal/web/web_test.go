@@ -811,8 +811,7 @@ func TestGuestReadOnlyRoutes(t *testing.T) {
 	s, _ := newGuestTestServer(t)
 	h := s.Handler()
 	public := []string{
-		"/api/sources", "/api/apps", "/api/icons",
-		"/api/install/apps", "/api/public/apps", "/api/public/summary", "/api/config/public",
+		"/api/sources", "/api/apps", "/api/icons", "/api/public/summary", "/api/config/public",
 	}
 	for _, path := range public {
 		rr := httptest.NewRecorder()
@@ -823,6 +822,7 @@ func TestGuestReadOnlyRoutes(t *testing.T) {
 	}
 	private := []string{
 		"/api/me", "/api/certificates", "/api/jobs", "/api/artifacts",
+		"/api/install/apps", "/api/public/apps",
 		"/api/settings", "/api/logs", "/api/users",
 	}
 	for _, path := range private {
@@ -842,7 +842,7 @@ func TestGuestReadOnlyRoutes(t *testing.T) {
 	}
 }
 
-func TestGuestInstallAppsSeesWholeCatalogue(t *testing.T) {
+func TestInstallAppsRequireLoginAndStayAccountScoped(t *testing.T) {
 	s, st := newGuestTestServer(t)
 	if err := st.Update(func(d *store.Data) error {
 		d.Artifacts["a1"] = &store.Artifact{ID: "a1", UserID: "u1", DisplayName: "One", BundleID: "com.one", Version: "1.0"}
@@ -854,35 +854,34 @@ func TestGuestInstallAppsSeesWholeCatalogue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := s.Handler()
-	count := func(cookie bool) int {
-		req := httptest.NewRequest(http.MethodGet, "/api/install/apps", nil)
-		if cookie {
-			req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
-		}
+	for _, path := range []string{"/api/install/apps", "/api/public/apps"} {
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("install apps = %d", rr.Code)
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusUnauthorized {
+			t.Errorf("guest GET %s = %d, want 401", path, rr.Code)
 		}
-		var out []map[string]any
-		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
-		}
-		return len(out)
 	}
-	if got := count(false); got != 2 {
-		t.Errorf("guest sees %d apps, want 2", got)
+	req := httptest.NewRequest(http.MethodGet, "/api/install/apps", nil)
+	req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("signed-in install apps = %d", rr.Code)
 	}
-	if got := count(true); got != 1 {
-		t.Errorf("signed-in user sees %d apps, want 1", got)
+	var out []map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || out[0]["id"] != "a1" {
+		t.Errorf("signed-in user sees %v, want only a1", out)
 	}
 }
 
 func TestPublicSummaryIsAggregateOnly(t *testing.T) {
 	s, st := newGuestTestServer(t)
 	if err := st.Update(func(d *store.Data) error {
-		d.Sources["s1"] = &store.Source{ID: "s1", Name: "on", Enabled: true}
-		d.Sources["s2"] = &store.Source{ID: "s2", Name: "off", Enabled: false}
+		d.Sources["s1"] = &store.Source{ID: "s1", Name: "on", Enabled: true}                  // built-in default
+		d.Sources["s2"] = &store.Source{ID: "s2", Name: "off", Enabled: false, OwnerID: "u1"} // account-owned
 		d.Apps["a1"] = &store.App{ID: "a1", BundleID: "com.one"}
 		d.Apps["a2"] = &store.App{ID: "a2", BundleID: "com.two"}
 		d.AppConfigs[store.ConfigKey("u1", "a1")] = &store.AppConfig{ID: "c1", UserID: "u1", AppID: "a1"}
@@ -904,8 +903,8 @@ func TestPublicSummaryIsAggregateOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]int{
-		"sources": 2, "enabled_sources": 1, "apps": 2, "configured_apps": 1,
-		"succeeded_jobs": 1, "failed_jobs": 1, "artifacts": 2,
+		"sources": 1, "enabled_sources": 1, "apps": 2, "configured_apps": 0,
+		"succeeded_jobs": 0, "failed_jobs": 0, "artifacts": 0,
 	} {
 		if got[key] != want {
 			t.Errorf("%s = %d, want %d", key, got[key], want)
@@ -916,10 +915,11 @@ func TestPublicSummaryIsAggregateOnly(t *testing.T) {
 	}
 }
 
-func TestGuestSourcesHaveNoPersonalInterval(t *testing.T) {
+func TestGuestSourcesOnlySeeDefaultSource(t *testing.T) {
 	s, st := newGuestTestServer(t)
 	if err := st.Update(func(d *store.Data) error {
-		d.Sources["s1"] = &store.Source{ID: "s1", Name: "feed", IntervalMinutes: 45}
+		d.Sources["s1"] = &store.Source{ID: "s1", Name: "default feed", IntervalMinutes: 45}
+		d.Sources["s2"] = &store.Source{ID: "s2", Name: "private feed", OwnerID: "u1"}
 		d.Users["u1"] = &store.User{ID: "u1", Username: "u1", Role: "user", SourceIntervals: map[string]int{"s1": 7}}
 		d.Sessions["tok"] = &store.Session{Token: "tok", UserID: "u1", ExpiresAt: time.Now().Add(time.Hour)}
 		return nil
@@ -927,7 +927,7 @@ func TestGuestSourcesHaveNoPersonalInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := s.Handler()
-	fetch := func(cookie bool) float64 {
+	fetch := func(cookie bool) []map[string]any {
 		req := httptest.NewRequest(http.MethodGet, "/api/sources", nil)
 		if cookie {
 			req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
@@ -938,12 +938,22 @@ func TestGuestSourcesHaveNoPersonalInterval(t *testing.T) {
 		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		return out[0]["my_interval"].(float64)
+		return out
 	}
-	if got := fetch(false); got != 0 {
+	guest := fetch(false)
+	if len(guest) != 1 || guest[0]["id"] != "s1" {
+		t.Fatalf("guest sources = %v, want only default s1", guest)
+	}
+	if got := guest[0]["my_interval"].(float64); got != 0 {
 		t.Errorf("guest my_interval = %v, want 0", got)
 	}
-	if got := fetch(true); got != 7 {
-		t.Errorf("signed-in my_interval = %v, want 7", got)
+	user := fetch(true)
+	if len(user) != 2 {
+		t.Fatalf("signed-in sources = %d, want 2", len(user))
+	}
+	for _, row := range user {
+		if row["id"] == "s1" && row["my_interval"].(float64) != 7 {
+			t.Errorf("signed-in my_interval = %v, want 7", row["my_interval"])
+		}
 	}
 }
