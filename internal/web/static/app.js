@@ -73,7 +73,11 @@
     var res = await fetch(path, opts || {});
     var ct = res.headers.get('content-type') || '';
     var data = ct.indexOf('json') >= 0 ? await res.json() : await res.text();
-    if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+    if (!res.ok) {
+      var err = new Error((data && data.error) || ('HTTP ' + res.status));
+      err.status = res.status;
+      throw err;
+    }
     return data;
   }
   function json(method, body) {
@@ -88,7 +92,16 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.hidden = true; }, 4200);
   }
-  function fail(e) { toast(e.message || String(e), true); }
+  function fail(e) {
+    // A guest hitting an authenticated action is not an error to just toast:
+    // offer the sign-in dialog so they can continue the same flow.
+    if (e && e.status === 401) {
+      toast(tr('请先登录后再执行此操作'), true);
+      openAuth('login');
+      return;
+    }
+    toast(e.message || String(e), true);
+  }
 
   // Click-to-open popup for the "更多" button: the full changelog is shown in
   // a themed popup appended to <body>, so it is never clipped by the card's
@@ -164,6 +177,7 @@
   window.addEventListener('resize', hideUpdateTip);
 
   var me = null, pub = {};
+  var authSetMode = function () {}; // set by bindAuth(), used by openAuth()
   var loaders = {};
   var appFilter = 'all';
   var appSort = 'time';
@@ -185,19 +199,21 @@
     var shown = tr(t);
     var el = $('#site-title');
     if (el) el.textContent = shown;
-    var authTitle = $('#auth-view h1');
+    var authTitle = $('#authDialog h1');
     if (authTitle) authTitle.textContent = shown;
     document.title = tr(t + ' · 控制台');
   }
 
   // One form, two fields: a segmented control switches between login and
-  // registration, so the two functions are never shown at the same time.
+  // registration. The form lives in a dialog opened from the top bar, so a
+  // guest can browse the console before deciding to sign in.
   function bindAuth() {
     var mode = 'login';
     var form = $('#auth-form');
+    var dlg = $('#authDialog');
     var segs = $$('.auth-seg button');
     function setMode(next) {
-      mode = next;
+      mode = next === 'register' ? 'register' : 'login';
       segs.forEach(function (b) { b.classList.toggle('active', b.dataset.mode === mode); });
       $('#auth-submit').textContent = mode === 'login' ? '登录' : '注册';
       $('#auth-hint').textContent = mode === 'login'
@@ -205,8 +221,15 @@
         : '首个注册的账号将成为管理员，密码至少 8 位。';
       form.password.setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
     }
+    authSetMode = setMode;
     segs.forEach(function (b) { b.onclick = function () { setMode(b.dataset.mode); }; });
     setMode('login');
+    function closeAuth() {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    }
+    $('#authClose').onclick = closeAuth;
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) closeAuth(); });
     form.onsubmit = async function (e) {
       e.preventDefault();
       var btn = $('#auth-submit');
@@ -215,6 +238,7 @@
         await api('/api/auth/' + mode, json('POST', {
           username: form.username.value, password: form.password.value
         }));
+        // Reload so every loader re-runs with the new account scope.
         location.reload();
       } catch (err) {
         fail(err);
@@ -223,7 +247,16 @@
     };
   }
 
+  function openAuth(mode) {
+    var dlg = $('#authDialog');
+    if (!dlg) return;
+    authSetMode(mode);
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+    else dlg.setAttribute('open', '');
+  }
+
   async function switchTab(name) {
+    try { sessionStorage.setItem('ias-active-tab', name); } catch (e) { /* storage may be unavailable */ }
     $$('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
     $$('.panel').forEach(function (p) { p.hidden = p.id !== 'panel-' + name; });
     stopLogPolling();
@@ -232,14 +265,28 @@
 
   // ---------- overview ----------
   loaders.overview = async function () {
-    var r = await Promise.all([
-      api('/api/sources'), api('/api/apps'), api('/api/jobs'), api('/api/artifacts')
-    ]);
-    var sources = r[0], apps = r[1], jobs = r[2], arts = r[3];
-    var ok = jobs.filter(function (j) { return j.status === 'succeeded'; }).length;
-    var bad = jobs.filter(function (j) { return j.status === 'failed'; }).length;
-    var enabledSources = sources.filter(function (s) { return s.enabled; }).length;
-    var configuredApps = apps.filter(function (x) { return !!x.config; }).length;
+    // Signed-in users keep their own scoped stats. Guests use the aggregate
+    // summary endpoint: it exposes counts only, never per-user job records.
+    var r = me
+      ? await Promise.all([api('/api/sources'), api('/api/apps'), api('/api/jobs'), api('/api/artifacts')])
+      : await Promise.all([api('/api/sources'), api('/api/apps'), api('/api/public/summary')]);
+    var sources = r[0], apps = r[1];
+    var ok, bad, artCount, enabledSources, configuredApps;
+    if (me) {
+      var jobs = r[2], arts = r[3];
+      ok = jobs.filter(function (j) { return j.status === 'succeeded'; }).length;
+      bad = jobs.filter(function (j) { return j.status === 'failed'; }).length;
+      artCount = arts.length;
+      enabledSources = sources.filter(function (s) { return s.enabled; }).length;
+      configuredApps = apps.filter(function (x) { return !!x.config; }).length;
+    } else {
+      var sum = r[2];
+      ok = sum.succeeded_jobs;
+      bad = sum.failed_jobs;
+      artCount = sum.artifacts;
+      enabledSources = sum.enabled_sources;
+      configuredApps = sum.configured_apps;
+    }
     var features = ['订阅源自动轮询', '自定义名称与图标', '证书加密存储', 'Bark 更新提醒', '二维码扫码安装', '版本自动保留'];
     $('#panel-overview').innerHTML =
       '<section class="hero">' +
@@ -261,7 +308,7 @@
             '<div><span>订阅源（启用 / 全部）</span><b>' + enabledSources + ' / ' + sources.length + '</b></div>' +
             '<div><span>应用（已配置 / 全部）</span><b>' + configuredApps + ' / ' + apps.length + '</b></div>' +
             '<div><span>签名成功 / 失败</span><b>' + ok + ' / ' + bad + '</b></div>' +
-            '<div><span>已发布产物</span><b>' + arts.length + '</b></div>' +
+            '<div><span>已发布产物</span><b>' + artCount + '</b></div>' +
             '<div class="stat-uptime"><span>' + tr('服务器已运行时长') + '</span><b id="uptime-value">' + esc(formatUptime(currentUptime())) + '</b></div>' +
           '</div>' +
           '<div class="server-card">' +
@@ -641,7 +688,7 @@
   // ---------- icon library ----------
   loaders.icons = async function () {
     var list = await api('/api/icons');
-    var admin = me.role === 'admin';
+    var admin = !!me && me.role === 'admin';
     var rows = list.map(function (i) {
       var thumb = i.url
         ? '<button class="icon-thumb-btn" type="button" data-icon-preview="' + esc(i.id) + '" title="预览图标">' +
@@ -948,7 +995,7 @@
 
   loaders.logs = async function () {
     var panel = $('#panel-logs');
-    if (me.role !== 'admin') {
+    if (!me || me.role !== 'admin') {
       // Defence in depth: the API also returns 403, but a non-admin should
       // never reach a working log viewer even if the tab was force-opened.
       panel.innerHTML =
@@ -998,7 +1045,7 @@
   // ---------- users (admin only) ----------
   loaders.users = async function () {
     var panel = $('#panel-users');
-    if (me.role !== 'admin') {
+    if (!me || me.role !== 'admin') {
       panel.innerHTML = '<div class="empty-state">' + tr('仅管理员可查看用户列表') + '</div>';
       return;
     }
@@ -1360,7 +1407,7 @@
       flow: ['Register', 'Add source', 'Certificate', 'Configure app', 'Install'],
       flowTail: '5 steps',
       s1: 'Sign in or create an account',
-      s1p: 'Open the console and use the segmented control on the sign-in screen to choose Sign in or Register. The first account to register becomes the administrator. Passwords require at least 8 characters.',
+      s1p: 'You can browse the public console without an account. When you are ready to configure, use the Sign in or Register icon in the top bar. The first account to register becomes the administrator; passwords require at least 8 characters.',
       s1l: ['Already registered? Sign in with your username and password.', 'The session stays valid for one month, so you do not need to sign in on every visit.'],
       s2: 'Add a software source',
       s2p: 'Open the Sources tab and add an AltStore-format JSON feed. You can set a name, URL, refresh interval and enabled state for each source.',
@@ -1376,7 +1423,7 @@
       s4note: 'Custom icons',
       s4noteb: 'Icons are written into the IPA via zsign -I, so the home-screen icon changes after installation too.',
       s5: 'Install on your iPhone',
-      s5p: 'Once a task succeeds, the signed IPA appears in the Install tab and on the standalone /install page. Both require sign-in and are scoped to your account.',
+      s5p: 'Once a task succeeds, the signed IPA appears in the Install tab and on the standalone /install page. Guests see the whole signed catalogue; signed-in users see only their own apps.',
       s5l: ['Open the install link or scan the QR code with the iPhone camera, then confirm the prompt to install.', 'Use Safari on the iOS device — desktop browsers cannot trigger installation.', 'You can add the install page to the Home Screen for one-tap access.'],
       s5note: 'HTTPS is required',
       s5noteb: 'iOS only accepts OTA manifests, IPAs and icons over trusted HTTPS. A LAN HTTP address can produce a link but the device will refuse it. Use a domain with a valid certificate in production.',
@@ -1394,7 +1441,7 @@
       flow: ['注册登录', '添加订阅源', '准备证书', '配置应用', '安装到手机'],
       flowTail: '共 5 步',
       s1: '注册与登录',
-      s1p: '打开控制台，在登录页用分段控件选择「登录」或「注册」。首个注册的账号将成为管理员，密码至少 8 位。',
+      s1p: '打开控制台后可直接浏览公开内容；需要配置时再点顶部的登录或注册图标。首个注册的账号将成为管理员，密码至少 8 位。',
       s1l: ['已有账号？用用户名和密码登录即可。', '登录有效期为一个月，无需每次访问都重新登录。'],
       s2: '添加订阅源',
       s2p: '进入「订阅源」，添加 AltStore 格式的 JSON 源。每个源可分别设置名称、URL、轮询间隔与启用状态。',
@@ -1410,7 +1457,7 @@
       s4note: '自定义图标',
       s4noteb: '自定义图标会通过 zsign -I 写入 IPA，因此安装到设备后的桌面图标也会改变。',
       s5: '安装到 iPhone',
-      s5p: '任务成功后，签名后的 IPA 会出现在「安装」标签页和独立的 /install 页面，两者都需登录并按账号隔离。',
+      s5p: '任务成功后，签名后的 IPA 会出现在「安装」标签页和独立的 /install 页面。游客可查看全部已签名应用，登录后仅显示当前账号的应用。',
       s5l: ['打开安装链接，或用 iPhone 相机扫描二维码，在提示中确认安装。', '请使用 iOS 设备的 Safari 打开，桌面浏览器点击不会触发安装。', '可以把安装页添加到主屏幕，方便一键打开。'],
       s5note: '必须使用 HTTPS',
       s5noteb: 'iOS 仅接受受信任 HTTPS 提供的 manifest、IPA 与图标。局域网 HTTP 地址虽能生成链接，但设备会拒绝安装；生产环境请配置域名与证书。',
@@ -1474,22 +1521,26 @@
     bindQrDialog();
     bindIconDialog();
     bindDetailDialog();
-    try {
-      me = await api('/api/me');
-    } catch (e) {
-      $('#app').hidden = true;
-      $('#auth-view').hidden = false;
-      return;
-    }
-    $('#auth-view').hidden = true;
+    // A 401 here is the normal guest path, not an error: the console is
+    // browseable without an account, but account-scoped tabs stay hidden.
+    try { me = await api('/api/me'); } catch (e) { me = null; }
     $('#app').hidden = false;
     // Only the account name is shown; repeating the role produced "admin · admin".
-    $('#who').textContent = me.username;
-    // Admin-only tabs (日志 / 用户) are hidden for ordinary users so they can
-    // neither see nor switch to panels they are not authorised to view.
-    $$('.tab[data-role="admin"]').forEach(function (b) {
-      if (me.role !== 'admin') { b.hidden = true; b.style.display = 'none'; }
+    if (me) $('#who').textContent = me.username;
+    // Guest-hidden tabs are the account-scoped ones. Admin tabs stay hidden
+    // for ordinary signed-in users as before.
+    var guestTabs = ['certs', 'jobs', 'settings', 'logs', 'users'];
+    $$('.tab').forEach(function (b) {
+      var hide = me
+        ? (b.dataset.role === 'admin' && me.role !== 'admin')
+        : guestTabs.indexOf(b.dataset.tab) >= 0;
+      b.hidden = hide;
+      b.style.display = hide ? 'none' : '';
     });
+    $('#who').hidden = !me;
+    $('#logout').hidden = !me;
+    $('#loginBtn').hidden = !!me;
+    $('#registerBtn').hidden = !!me;
     try { pub = await api('/api/config/public'); } catch (e) { pub = {}; }
     // Anchor the live uptime display to the value reported at boot.
     uptimeBase = Number(pub.uptime_seconds) || 0;
@@ -1499,6 +1550,8 @@
       var badge = $('#app-version');
       if (badge) badge.textContent = pub.version;
     }
+    $('#loginBtn').onclick = function () { openAuth('login'); };
+    $('#registerBtn').onclick = function () { openAuth('register'); };
     $('#logout').onclick = async function () {
       await api('/api/auth/logout', json('POST', {}));
       location.reload();
@@ -1522,9 +1575,10 @@
     var initialTab = 'overview';
     try {
       var remembered = sessionStorage.getItem('ias-active-tab');
-      if (remembered && $$('.tab').some(function (b) { return b.dataset.tab === remembered; })) {
-        initialTab = remembered;
-      }
+      var match = remembered && $$('.tab').filter(function (b) {
+        return b.dataset.tab === remembered && !b.hidden;
+      })[0];
+      if (match) initialTab = remembered;
     } catch (e) { /* storage may be unavailable */ }
     await switchTab(initialTab);
     // Keep the overview uptime stat ticking without re-fetching the API.

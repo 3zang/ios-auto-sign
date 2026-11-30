@@ -20,11 +20,12 @@
 <div class="ambient ambient-one" aria-hidden="true"></div>
 <div class="ambient ambient-two" aria-hidden="true"></div>
 
-<div id="auth-view" class="auth-wrap" hidden>
+<dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
+  <button class="dialog-close" id="authClose" type="button" aria-label="关闭登录">×</button>
   <div class="auth-card">
     <img class="auth-logo" src="/static/favicon.svg" alt="" width="56" height="56" aria-hidden="true">
     <p class="section-kicker">LOCAL OTA SIGNING</p>
-    <h1 data-i18n-skip>iOS 自动签名</h1>
+    <h1 id="authTitle" data-i18n-skip>iOS 自动签名</h1>
     <p class="auth-subtitle">签名、分发，一站式控制台</p>
     <div class="auth-seg" role="tablist" aria-label="账号操作">
       <button type="button" data-mode="login" class="active" role="tab">登录</button>
@@ -39,7 +40,7 @@
     <p class="auth-foot">请在 iOS 设备的 Safari 中打开安装页完成安装</p>
     <div class="auth-lang-row"><button class="lang-switch" type="button" data-i18n-skip>EN</button></div>
   </div>
-</div>
+</dialog>
 
 <div id="app" hidden>
   <div class="app-header">
@@ -50,6 +51,16 @@
     </div>
     <div class="spacer"></div>
     <span id="who" class="muted" data-i18n-skip></span>
+    <button id="loginBtn" class="icon-btn" type="button" aria-label="登录" title="登录">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
+      </svg>
+    </button>
+    <button id="registerBtn" class="icon-btn" type="button" aria-label="注册" title="注册">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
+      </svg>
+    </button>
     <a class="github-link" href="https://github.com/3zang/ios-auto-sign" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库">
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
     </a>

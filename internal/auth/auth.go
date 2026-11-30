@@ -147,6 +147,16 @@ func (m *Manager) Require(next func(http.ResponseWriter, *http.Request, *store.U
 	}
 }
 
+// Optional wraps a read-only handler that supports both signed-in users and
+// anonymous visitors. The user argument is nil for guests, so handlers must
+// treat per-user state as empty and must not perform any writes for them.
+func (m *Manager) Optional(next func(http.ResponseWriter, *http.Request, *store.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, _ := m.CurrentUser(r)
+		next(w, r, u)
+	}
+}
+
 // RequireAdmin wraps a handler that needs administrator privileges.
 func (m *Manager) RequireAdmin(next func(http.ResponseWriter, *http.Request, *store.User)) http.HandlerFunc {
 	return m.Require(func(w http.ResponseWriter, r *http.Request, u *store.User) {

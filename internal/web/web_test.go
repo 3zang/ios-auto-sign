@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ios-auto-sign/internal/auth"
 	"ios-auto-sign/internal/config"
 	"ios-auto-sign/internal/store"
 )
@@ -791,5 +792,158 @@ func TestListSourcesIsStableSortedByName(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &got)
 	if got[0]["id"] != "s0" || got[1]["id"] != "s1" {
 		t.Fatalf("name tie-breaker order = %v/%v, want s0/s1", got[0]["id"], got[1]["id"])
+	}
+}
+
+// newGuestTestServer builds a server with a real auth manager so route-level
+// middleware behaviour (guest vs signed-in) can be exercised through Handler().
+func newGuestTestServer(t *testing.T) (*Server, *store.Store) {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := auth.New(st, "")
+	return New(config.Default(), st, a, nil, nil, nil, http.DefaultClient), st
+}
+
+func TestGuestReadOnlyRoutes(t *testing.T) {
+	s, _ := newGuestTestServer(t)
+	h := s.Handler()
+	public := []string{
+		"/api/sources", "/api/apps", "/api/icons",
+		"/api/install/apps", "/api/public/apps", "/api/public/summary", "/api/config/public",
+	}
+	for _, path := range public {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusOK {
+			t.Errorf("guest GET %s = %d, want 200", path, rr.Code)
+		}
+	}
+	private := []string{
+		"/api/me", "/api/certificates", "/api/jobs", "/api/artifacts",
+		"/api/settings", "/api/logs", "/api/users",
+	}
+	for _, path := range private {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if rr.Code != http.StatusUnauthorized {
+			t.Errorf("guest GET %s = %d, want 401", path, rr.Code)
+		}
+	}
+	// Write operations must stay closed to guests.
+	for _, path := range []string{"/api/sources", "/api/apps/a1/config", "/api/settings", "/api/sync/run"} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, path, nil))
+		if rr.Code != http.StatusUnauthorized && rr.Code != http.StatusMethodNotAllowed {
+			t.Errorf("guest POST %s = %d, want 401/405", path, rr.Code)
+		}
+	}
+}
+
+func TestGuestInstallAppsSeesWholeCatalogue(t *testing.T) {
+	s, st := newGuestTestServer(t)
+	if err := st.Update(func(d *store.Data) error {
+		d.Artifacts["a1"] = &store.Artifact{ID: "a1", UserID: "u1", DisplayName: "One", BundleID: "com.one", Version: "1.0"}
+		d.Artifacts["a2"] = &store.Artifact{ID: "a2", UserID: "u2", DisplayName: "Two", BundleID: "com.two", Version: "2.0"}
+		d.Users["u1"] = &store.User{ID: "u1", Username: "u1", Role: "user"}
+		d.Sessions["tok"] = &store.Session{Token: "tok", UserID: "u1", ExpiresAt: time.Now().Add(time.Hour)}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	count := func(cookie bool) int {
+		req := httptest.NewRequest(http.MethodGet, "/api/install/apps", nil)
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("install apps = %d", rr.Code)
+		}
+		var out []map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return len(out)
+	}
+	if got := count(false); got != 2 {
+		t.Errorf("guest sees %d apps, want 2", got)
+	}
+	if got := count(true); got != 1 {
+		t.Errorf("signed-in user sees %d apps, want 1", got)
+	}
+}
+
+func TestPublicSummaryIsAggregateOnly(t *testing.T) {
+	s, st := newGuestTestServer(t)
+	if err := st.Update(func(d *store.Data) error {
+		d.Sources["s1"] = &store.Source{ID: "s1", Name: "on", Enabled: true}
+		d.Sources["s2"] = &store.Source{ID: "s2", Name: "off", Enabled: false}
+		d.Apps["a1"] = &store.App{ID: "a1", BundleID: "com.one"}
+		d.Apps["a2"] = &store.App{ID: "a2", BundleID: "com.two"}
+		d.AppConfigs[store.ConfigKey("u1", "a1")] = &store.AppConfig{ID: "c1", UserID: "u1", AppID: "a1"}
+		d.Jobs["j1"] = &store.SignJob{ID: "j1", Status: "succeeded", UserID: "u1", Log: "secret log"}
+		d.Jobs["j2"] = &store.SignJob{ID: "j2", Status: "failed", UserID: "u2", Log: "secret error"}
+		d.Artifacts["x1"] = &store.Artifact{ID: "x1", UserID: "u1"}
+		d.Artifacts["x2"] = &store.Artifact{ID: "x2", UserID: "u2"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rr := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/public/summary", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("summary = %d", rr.Code)
+	}
+	var got map[string]int
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]int{
+		"sources": 2, "enabled_sources": 1, "apps": 2, "configured_apps": 1,
+		"succeeded_jobs": 1, "failed_jobs": 1, "artifacts": 2,
+	} {
+		if got[key] != want {
+			t.Errorf("%s = %d, want %d", key, got[key], want)
+		}
+	}
+	if strings.Contains(rr.Body.String(), "secret") {
+		t.Fatal("summary leaked per-user job details")
+	}
+}
+
+func TestGuestSourcesHaveNoPersonalInterval(t *testing.T) {
+	s, st := newGuestTestServer(t)
+	if err := st.Update(func(d *store.Data) error {
+		d.Sources["s1"] = &store.Source{ID: "s1", Name: "feed", IntervalMinutes: 45}
+		d.Users["u1"] = &store.User{ID: "u1", Username: "u1", Role: "user", SourceIntervals: map[string]int{"s1": 7}}
+		d.Sessions["tok"] = &store.Session{Token: "tok", UserID: "u1", ExpiresAt: time.Now().Add(time.Hour)}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	fetch := func(cookie bool) float64 {
+		req := httptest.NewRequest(http.MethodGet, "/api/sources", nil)
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		var out []map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out[0]["my_interval"].(float64)
+	}
+	if got := fetch(false); got != 0 {
+		t.Errorf("guest my_interval = %v, want 0", got)
+	}
+	if got := fetch(true); got != 7 {
+		t.Errorf("signed-in my_interval = %v, want 7", got)
 	}
 }

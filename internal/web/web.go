@@ -176,20 +176,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.auth.Require(s.me))
 	mux.HandleFunc("GET /api/config/public", s.publicConfig)
+	// Anonymous visitors may browse the public catalogue. Counts for the
+	// overview are exposed as an aggregate only - no per-user job records.
+	mux.HandleFunc("GET /api/public/summary", s.publicSummary)
 
-	mux.HandleFunc("GET /api/sources", s.auth.Require(s.listSources))
+	mux.HandleFunc("GET /api/sources", s.auth.Optional(s.listSources))
 	mux.HandleFunc("POST /api/sources", s.auth.Require(s.createSource))
 	mux.HandleFunc("PUT /api/sources/{id}", s.auth.Require(s.updateSource))
 	mux.HandleFunc("DELETE /api/sources/{id}", s.auth.Require(s.deleteSource))
 	mux.HandleFunc("POST /api/sources/{id}/refresh", s.auth.Require(s.refreshSource))
 	mux.HandleFunc("PUT /api/sources/{id}/interval", s.auth.Require(s.setSourceInterval))
 
-	mux.HandleFunc("GET /api/apps", s.auth.Require(s.listApps))
+	mux.HandleFunc("GET /api/apps", s.auth.Optional(s.listApps))
 	mux.HandleFunc("PUT /api/apps/{id}/config", s.auth.Require(s.saveAppConfig))
 	mux.HandleFunc("DELETE /api/apps/{id}/config", s.auth.Require(s.deleteAppConfig))
 	mux.HandleFunc("POST /api/apps/{id}/sign", s.auth.Require(s.signApp))
 
-	mux.HandleFunc("GET /api/icons", s.auth.Require(s.listIcons))
+	mux.HandleFunc("GET /api/icons", s.auth.Optional(s.listIcons))
 	mux.HandleFunc("POST /api/icons", s.auth.Require(s.createIcon))
 	mux.HandleFunc("DELETE /api/icons/{id}", s.auth.Require(s.deleteIcon))
 
@@ -209,10 +212,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users", s.auth.Require(s.listUsers))
 	mux.HandleFunc("DELETE /api/users/{id}", s.auth.Require(s.deleteUser))
 
-	// Installation data is account-scoped. The legacy public path is kept as
-	// an alias but now uses the same authenticated, filtered handler.
-	mux.HandleFunc("GET /api/install/apps", s.auth.Require(s.installApps))
-	mux.HandleFunc("GET /api/public/apps", s.auth.Require(s.installApps))
+	// Installation data is account-scoped for signed-in users. Anonymous
+	// visitors see the whole published catalogue (no account to scope to).
+	// The legacy public path is kept as an alias of the same handler.
+	mux.HandleFunc("GET /api/install/apps", s.auth.Optional(s.installApps))
+	mux.HandleFunc("GET /api/public/apps", s.auth.Optional(s.installApps))
 	mux.HandleFunc("GET /install/manifest.webmanifest", s.installManifest)
 	mux.HandleFunc("GET /manifest/{id}", s.manifest)
 	mux.HandleFunc("GET /genPlist", s.genPlist) // public, stateless builtin plist API (palera.in-compatible)
@@ -311,6 +315,47 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// publicSummary exposes aggregate counts for the anonymous overview. It never
+// returns per-user records: job logs, errors and account ownership stay behind
+// the authenticated endpoints.
+func (s *Server) publicSummary(w http.ResponseWriter, _ *http.Request) {
+	out := struct {
+		Sources        int `json:"sources"`
+		EnabledSources int `json:"enabled_sources"`
+		Apps           int `json:"apps"`
+		ConfiguredApps int `json:"configured_apps"`
+		SucceededJobs  int `json:"succeeded_jobs"`
+		FailedJobs     int `json:"failed_jobs"`
+		Artifacts      int `json:"artifacts"`
+	}{}
+	s.st.View(func(d *store.Data) {
+		for _, src := range d.Sources {
+			out.Sources++
+			if src.Enabled {
+				out.EnabledSources++
+			}
+		}
+		configured := map[string]bool{}
+		for _, c := range d.AppConfigs {
+			if c != nil {
+				configured[c.AppID] = true
+			}
+		}
+		out.Apps = len(d.Apps)
+		out.ConfiguredApps = len(configured)
+		for _, j := range d.Jobs {
+			switch j.Status {
+			case "succeeded":
+				out.SucceededJobs++
+			case "failed":
+				out.FailedJobs++
+			}
+		}
+		out.Artifacts = len(d.Artifacts)
+	})
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	var p struct{ Username, Password string }
 	if err := decodeJSON(r, &p); err != nil {
@@ -389,7 +434,12 @@ func (s *Server) listSources(w http.ResponseWriter, _ *http.Request, u *store.Us
 			return items[i].ID < items[j].ID
 		})
 		for _, v := range items {
-			out = append(out, sourceView(v, u.SourceIntervals[v.ID], v.IntervalMinutes))
+			// Guests have no personal interval override; they see the source default.
+			var myInterval int
+			if u != nil {
+				myInterval = u.SourceIntervals[v.ID]
+			}
+			out = append(out, sourceView(v, myInterval, v.IntervalMinutes))
 		}
 	})
 	writeJSON(w, http.StatusOK, out)
@@ -666,8 +716,10 @@ func (s *Server) listApps(w http.ResponseWriter, _ *http.Request, u *store.User)
 				}
 			}
 			var cfg any
-			if c := d.AppConfigs[store.ConfigKey(u.ID, a.ID)]; c != nil {
-				cfg = c
+			if u != nil {
+				if c := d.AppConfigs[store.ConfigKey(u.ID, a.ID)]; c != nil {
+					cfg = c
+				}
 			}
 			out = append(out, item{
 				App: map[string]any{
@@ -1007,7 +1059,10 @@ func (s *Server) installApps(w http.ResponseWriter, r *http.Request, u *store.Us
 	out := []view{}
 	s.st.View(func(d *store.Data) {
 		for _, a := range d.Artifacts {
-			if u.Role != "admin" && a.UserID != u.ID {
+			// Signed-in users see only their own installs (admins see all).
+			// A guest has no account to scope to, so the published catalogue
+			// is shown in full.
+			if u != nil && u.Role != "admin" && a.UserID != u.ID {
 				continue
 			}
 			name := a.DisplayName

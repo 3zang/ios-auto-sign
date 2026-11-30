@@ -28,6 +28,8 @@
     '首个注册的账号将成为管理员，密码至少 8 位。': 'The first account becomes admin; password must be at least 8 characters.',
     '请在 iOS 设备的 Safari 中打开安装页完成安装': 'Open the install page in Safari on your iOS device',
     '退出': 'Sign out',
+    '关闭登录': 'Close sign-in',
+    '请先登录后再执行此操作': 'Sign in to continue',
     '控制台': 'Console',
     '登录控制台': 'Sign in to console',
 
@@ -298,6 +300,8 @@
 
     // ---- install ----
     '应用安装': 'App installation',
+    '请在 iOS 设备的 Safari 中打开本页；游客可浏览全部已签名应用，登录后仅显示当前账号的应用。':
+      'Open this page in Safari on your iOS device. Guests see all signed apps; signed-in users see only their own.',
     '请在 iOS 设备的 Safari 中打开本页；仅显示当前登录账号可安装的应用。':
       'Open this page in Safari on your iOS device. Only apps available to the signed-in account are listed.',
     '请在 iOS 设备的 Safari 中打开本页': 'Open this page in Safari on your iOS device',
