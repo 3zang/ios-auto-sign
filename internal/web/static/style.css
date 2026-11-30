@@ -106,21 +106,20 @@ a.link:hover { text-decoration: underline; }
 .auth-foot { font-size: 11px; color: var(--text-tertiary); margin: 24px 0 0; }
 
 /* ---------- shell ---------- */
-/* The header stays fixed while only <main> scrolls. Because content scrolls
-   inside main, it is clipped at the header's bottom edge naturally - no opaque
-   background, border or shadow on the header is needed to hide scroll-through. */
+/* Native-style header: a flat, solid bar pinned to the top with a hairline
+   separator. Only <main> scrolls, so content is clipped at the header edge. */
 #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .app-header {
   position: relative; z-index: 40; flex: 0 0 auto;
-  padding-top: 16px;
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--border);
 }
 .topbar {
   position: relative; display: flex; align-items: center; gap: 12px;
-  min-height: 64px; padding: 10px 24px; margin: 0 0 14px;
-  border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--surface-strong);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .08);
-  -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+  min-height: 58px; padding: 8px 24px; margin: 0;
+  border: 0; border-radius: 0;
+  background: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .brand { cursor: pointer; }
 .brand:hover .brand-copy { color: var(--blue); }
@@ -134,17 +133,16 @@ a.link:hover { text-decoration: underline; }
 .notice { padding: 12px 16px; border: 1px solid rgba(220, 160, 40, .22); border-radius: var(--radius-md); background: rgba(255, 214, 130, .18); color: #7a4b00; font-size: 13px; }
 /* Tabs wrap to the next line when they exceed the available width instead of
    scrolling horizontally, so they never hide behind the viewport edge. */
-.tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 16px 24px 14px; }
-.tab { flex: 0 0 auto; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 9px 17px; cursor: pointer; color: var(--text-secondary); font-size: 14px; font-weight: 550; }
+.tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 24px 12px; }
+.tab { flex: 0 0 auto; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 7px 14px; cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 550; }
 .tab:hover { border-color: transparent; color: var(--text); background: var(--surface-muted); }
-.tab.active { background: var(--blue); color: #fff; font-weight: 600; box-shadow: var(--shadow-button); }
-.tab.active:hover { background: var(--blue-hover); color: #fff; }
-main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 56px; }
+.tab.active { background: var(--blue-soft); color: var(--blue); font-weight: 650; }
+.tab.active:hover { background: var(--blue-soft); color: var(--blue); }
+main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 56px; }
 .panel {
   padding: 26px; min-height: 260px;
-  border: 1px solid var(--border); border-radius: var(--radius-xl);
-  background: var(--surface); box-shadow: var(--shadow-card);
-  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface-solid); box-shadow: var(--shadow-card);
 }
 
 /* ---------- controls ---------- */
@@ -478,6 +476,57 @@ details[open] > summary { margin-bottom: 6px; }
 .pager-size { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; }
 .pager-size select { width: auto; padding: 6px 10px; font-size: 13px; }
 
+/* ---------- tutorial ---------- */
+.tutorial { display: grid; gap: 22px; }
+.tut-hero {
+  position: relative; overflow: hidden; padding: 30px 30px 26px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--blue-soft), transparent 62%), var(--surface-solid);
+}
+.tut-hero h2 { margin: 4px 0 8px; font-size: 24px; }
+.tut-hero p { margin: 0; max-width: 62ch; color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
+.tut-hero .section-kicker { margin-bottom: 2px; }
+.tut-flow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.tut-flow span {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px;
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--surface-solid); font-size: 12px; font-weight: 600; color: var(--text-secondary);
+}
+.tut-flow b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 11px; }
+.tut-flow i { font-style: normal; color: var(--text-tertiary); }
+.tut-section > h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 15px; }
+.tut-section > h3 .tut-num {
+  display: inline-grid; place-items: center; flex: 0 0 auto; width: 26px; height: 26px;
+  border-radius: 8px; background: var(--blue); color: #fff; font-size: 13px; font-weight: 700;
+}
+.tut-card {
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface-solid); padding: 18px 20px;
+}
+.tut-card p { margin: 0 0 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
+.tut-card p:last-child { margin-bottom: 0; }
+.tut-card ol, .tut-card ul { margin: 10px 0 0; padding-left: 22px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+.tut-card li { margin: 3px 0; }
+.tut-card b, .tut-hero b { color: var(--text); font-weight: 650; }
+.tut-card code, .tut-inline-code {
+  font-family: var(--font-mono); font-size: 12px; padding: 2px 6px;
+  border-radius: 6px; background: var(--surface-muted); color: var(--blue); word-break: break-all;
+}
+.tut-note {
+  display: flex; gap: 12px; align-items: flex-start; margin-top: 12px;
+  padding: 13px 16px; border-radius: var(--radius-md);
+  background: var(--blue-soft); color: var(--text);
+  font-size: 13px; line-height: 1.7;
+}
+.tut-note.warn { background: rgba(220, 160, 40, .14); }
+.tut-note .tut-note-ico { flex: 0 0 auto; font-size: 15px; line-height: 1.4; }
+.tut-note b { font-weight: 650; }
+.tut-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tut-kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 13px; }
+.tut-kv dt { color: var(--text); font-weight: 600; }
+.tut-kv dd { margin: 0; color: var(--text-secondary); line-height: 1.65; }
+.tut-foot { text-align: center; color: var(--text-tertiary); font-size: 12px; padding: 6px 0 2px; }
+
 /* ---------- QR dialog (reference design) ---------- */
 .qr-dialog {
   position: fixed; inset: 0; width: min(440px, calc(100vw - 32px)); max-width: none;
@@ -536,9 +585,6 @@ details[open] > summary { margin-bottom: 6px; }
   .notice { margin-top: 16px; margin-bottom: 0; }
   main { padding-left: 24px; padding-right: 24px; }
 }
-/* Breathing room between the tab row and the data panels below it. */
-.tabs { padding-bottom: 20px; }
-
 /* ---------- mobile ---------- */
 @media (max-width: 700px) {
   body { font-size: 14px; }
@@ -547,16 +593,16 @@ details[open] > summary { margin-bottom: 6px; }
   .auth-wrap { padding: 20px 16px; align-items: flex-start; }
   .auth-card { max-width: 420px; padding: 28px 20px 24px; border-radius: var(--radius-lg); }
   .auth-logo { width: 48px; height: 48px; margin-bottom: 16px; }
-  .app-header { padding-top: 12px; }
-  .topbar { padding: 8px 14px; min-height: 54px; margin: 0 0 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); gap: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, .08); }
+  .app-header { padding-top: 0; }
+  .topbar { padding: 8px 14px; min-height: 54px; margin: 0; border: 0; border-radius: 0; gap: 8px; box-shadow: none; }
   .brand { font-size: 13px; }
   .brand-mark { width: 25px; height: 25px; }
   .brand-version { margin-left: 5px; padding: 1px 5px; font-size: 9px; }
   #who { display: none; }
   .notice { margin: 12px 16px 0; }
-  .tabs { padding: 10px 16px 16px; gap: 6px; }
-  .tab { padding: 7px 12px; font-size: 13px; }
-  main { padding: 8px 16px 36px; }
+  .tabs { padding: 0 16px 12px; gap: 5px; }
+  .tab { padding: 7px 11px; font-size: 13px; }
+  main { padding: 16px 16px 36px; }
   .panel { padding: 14px; border-radius: var(--radius-lg); overflow-x: auto; }
   table { min-width: 560px; }
   .card-grid { grid-template-columns: 1fr; gap: 12px; }
@@ -575,4 +621,7 @@ details[open] > summary { margin-bottom: 6px; }
   .qr-dialog { width: min(440px, calc(100vw - 24px)); border-radius: var(--radius-lg); }
   .qr-dialog-content { padding: 32px 20px 26px; }
   .qr-frame { width: 260px; }
+  .tut-hero { padding: 22px 20px; }
+  .tut-hero h2 { font-size: 20px; }
+  .tut-grid2 { grid-template-columns: 1fr; }
 }

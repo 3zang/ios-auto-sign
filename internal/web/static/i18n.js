@@ -45,6 +45,7 @@
     '安装': 'Install',
     '日志': 'Logs',
     '设置中心': 'Settings',
+    '教程': 'Tutorial',
     '用户': 'Users',
     '已注册用户': 'Registered users',
     '下次检查': 'Next check',

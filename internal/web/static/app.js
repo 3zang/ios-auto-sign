@@ -1348,6 +1348,124 @@
     } catch (err) { fail(err); }
   });
 
+  // ---------- tutorial ----------
+  // Bilingual, data-driven help page. Language switches reload the whole page
+  // (see i18n.js), so choosing the copy from IASI18N.lang at render time keeps
+  // long-form prose out of the exact-match translation dictionary.
+  loaders.tutorial = async function () {
+    var en = window.IASI18N && window.IASI18N.lang === 'en';
+    var C = en ? {
+      kicker: 'GETTING STARTED', title: 'How to use',
+      lead: 'From adding a software source to installing on your iPhone, this guide walks through the full flow. Complete the steps in order — each one builds on the previous.',
+      flow: ['Register', 'Add source', 'Certificate', 'Configure app', 'Install'],
+      flowTail: '5 steps',
+      s1: 'Sign in or create an account',
+      s1p: 'Open the console and use the segmented control on the sign-in screen to choose Sign in or Register. The first account to register becomes the administrator. Passwords require at least 8 characters.',
+      s1l: ['Already registered? Sign in with your username and password.', 'The session stays valid for one month, so you do not need to sign in on every visit.'],
+      s2: 'Add a software source',
+      s2p: 'Open the Sources tab and add an AltStore-format JSON feed. You can set a name, URL, refresh interval and enabled state for each source.',
+      s2l: ['Click Run now to sync all enabled sources and create signing tasks for newly detected versions.', 'Sources use ETag + SHA256 de-duplication, so a regenerated but unchanged feed will not trigger false update notifications.', 'On first import, historical versions are not pushed — only genuinely new versions notify.'],
+      s3: 'Prepare a signing certificate',
+      s3p: 'Open the Certificates tab and add a certificate set. A standard re-sign needs all three: a .p12 file, its password, and a .mobileprovision profile. A p12 alone is not enough.',
+      s3l: ['All three are stored with AES-256-GCM encryption; the list only shows name, creation time and whether the set is complete — never the plaintext.', 'Alternatively use ad-hoc mode when configuring an app; it needs no certificate but has limited distribution scope.'],
+      s3note: 'Certificate set required',
+      s3noteb: 'For normal signing you need .p12 + password + .mobileprovision. Ad-hoc mode is the only way to sign without them.',
+      s4: 'Configure an app for signing',
+      s4p: 'In the Apps & Config tab, find your app and expand Configure signing metadata. Set the options and save.',
+      s4l: ['Enable auto-sign so new versions are signed automatically.', 'Set a display name and choose an icon source: the original feed icon, an icon from the library, or a custom URL.', 'Pick a certificate; optionally override the bundle id, set a zip level (0–9), force signing or ad-hoc mode.', 'Only apps that are both enabled and saved will get automatic signing tasks. Use Sign now to trigger one manually.'],
+      s4note: 'Custom icons',
+      s4noteb: 'Icons are written into the IPA via zsign -I, so the home-screen icon changes after installation too.',
+      s5: 'Install on your iPhone',
+      s5p: 'Once a task succeeds, the signed IPA appears in the Install tab and on the standalone /install page. Both require sign-in and are scoped to your account.',
+      s5l: ['Open the install link or scan the QR code with the iPhone camera, then confirm the prompt to install.', 'Use Safari on the iOS device — desktop browsers cannot trigger installation.', 'You can add the install page to the Home Screen for one-tap access.'],
+      s5note: 'HTTPS is required',
+      s5noteb: 'iOS only accepts OTA manifests, IPAs and icons over trusted HTTPS. A LAN HTTP address can produce a link but the device will refuse it. Use a domain with a valid certificate in production.',
+      tips: 'Good to know',
+      tipsL: [
+        ['Bark notifications', 'Everyone can configure their own Bark push in the Settings tab, including sound, group and a tap-through URL.'],
+        ['Version retention', 'Each app keeps the latest N signed versions (configurable). Older IPAs and icons are cleaned up automatically.'],
+        ['Per-user intervals', 'Source refresh intervals are configured per account and polled independently — administrators do not control everyone else.'],
+        ['Install manifest', 'By default the built-in generator creates plists locally with no third-party dependency; administrators can switch modes in Settings.']
+      ],
+      foot: 'Need more detail? See the project README for configuration fields and the HTTP API.'
+    } : {
+      kicker: 'GETTING STARTED', title: '使用教程',
+      lead: '从添加软件源到在 iPhone 上安装，本指南带你走完整个流程。请按顺序完成，每一步都基于上一步。',
+      flow: ['注册登录', '添加订阅源', '准备证书', '配置应用', '安装到手机'],
+      flowTail: '共 5 步',
+      s1: '注册与登录',
+      s1p: '打开控制台，在登录页用分段控件选择「登录」或「注册」。首个注册的账号将成为管理员，密码至少 8 位。',
+      s1l: ['已有账号？用用户名和密码登录即可。', '登录有效期为一个月，无需每次访问都重新登录。'],
+      s2: '添加订阅源',
+      s2p: '进入「订阅源」，添加 AltStore 格式的 JSON 源。每个源可分别设置名称、URL、轮询间隔与启用状态。',
+      s2l: ['点击「立即执行」会同步所有启用的源，并为检测到的新版本创建签名任务。', '源使用 ETag + SHA256 双重去重，内容未变时不会误报新版本。', '首次导入某个源时不会推送历史版本，只有之后真正新增的版本才会提醒。'],
+      s3: '准备签名证书',
+      s3p: '进入「证书」添加证书。常规重签名需要三件套：.p12 文件、证书密码和 .mobileprovision 描述文件，仅有 p12 无法完成签名。',
+      s3l: ['三者均以 AES-256-GCM 加密存储，列表只显示名称、创建时间与是否完整，不会返回明文。', '也可以在配置应用时使用 ad-hoc 模式，无需证书，但适用范围有限。'],
+      s3note: '证书三件套',
+      s3noteb: '常规签名需要 .p12 + 密码 + .mobileprovision。只有 ad-hoc 模式可以不用证书。',
+      s4: '配置应用签名',
+      s4p: '在「应用与配置」中找到你的应用，展开「配置签名元数据」，设置好选项后保存。',
+      s4l: ['勾选「启用自动签名」，检测到新版本时才会自动重签名。', '设置显示名称，并选择图标来源：订阅源原始图标、图标库或自定义 URL。', '选择证书；可选覆盖包名、设置压缩级别（0–9）、强制签名或 ad-hoc 模式。', '只有「已启用 + 已保存配置」的应用才会自动创建签名任务；也可点「立即签名」手动触发。'],
+      s4note: '自定义图标',
+      s4noteb: '自定义图标会通过 zsign -I 写入 IPA，因此安装到设备后的桌面图标也会改变。',
+      s5: '安装到 iPhone',
+      s5p: '任务成功后，签名后的 IPA 会出现在「安装」标签页和独立的 /install 页面，两者都需登录并按账号隔离。',
+      s5l: ['打开安装链接，或用 iPhone 相机扫描二维码，在提示中确认安装。', '请使用 iOS 设备的 Safari 打开，桌面浏览器点击不会触发安装。', '可以把安装页添加到主屏幕，方便一键打开。'],
+      s5note: '必须使用 HTTPS',
+      s5noteb: 'iOS 仅接受受信任 HTTPS 提供的 manifest、IPA 与图标。局域网 HTTP 地址虽能生成链接，但设备会拒绝安装；生产环境请配置域名与证书。',
+      tips: '补充说明',
+      tipsL: [
+        ['Bark 通知', '每位用户都能在「设置中心」独立配置自己的 Bark 推送，包括声音、分组与跳转 URL。'],
+        ['版本保留', '每个应用保留最近 N 个签名版本（可配置），超出的 IPA 与图标会自动清理。'],
+        ['独立刷新间隔', '订阅源刷新间隔按账号独立配置、独立轮询，管理员不控制其他人的设置。'],
+        ['安装清单', '默认由内置生成器在本地生成 plist，不依赖第三方；管理员可在设置中心切换模式。']
+      ],
+      foot: '更多细节（配置字段与 HTTP API）请参阅项目 README。'
+    };
+
+    function step(n, title, para, list, note) {
+      var h = '<section class="tut-section"><h3><span class="tut-num">' + n + '</span>' + esc(title) + '</h3>';
+      h += '<div class="tut-card"><p>' + para + '</p>';
+      if (list && list.length) {
+        h += '<ul>' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
+      }
+      if (note) {
+        h += '<div class="tut-note' + (note.warn ? ' warn' : '') + '"><span class="tut-note-ico">' + (note.warn ? '⚠' : 'ⓘ') +
+          '</span><span><b>' + esc(note.title) + '：</b>' + note.body + '</span></div>';
+      }
+      return h + '</div></section>';
+    }
+
+    var flow = C.flow.map(function (t, i) {
+      return (i ? '<i>→</i>' : '') + '<span><b>' + (i + 1) + '</b>' + esc(t) + '</span>';
+    }).join('');
+
+    $('#panel-tutorial').innerHTML =
+      '<div class="tutorial">' +
+        '<section class="tut-hero">' +
+          '<p class="section-kicker">' + esc(C.kicker) + '</p>' +
+          '<h2>' + esc(C.title) + '</h2>' +
+          '<p>' + esc(C.lead) + '</p>' +
+          '<div class="tut-flow">' + flow + '<i>· ' + esc(C.flowTail) + '</i></div>' +
+        '</section>' +
+        step(1, C.s1, esc(C.s1p), C.s1l.map(esc)) +
+        step(2, C.s2, esc(C.s2p), C.s2l.map(esc)) +
+        step(3, C.s3, esc(C.s3p), C.s3l.map(esc),
+          { title: C.s3note, body: esc(C.s3noteb), warn: true }) +
+        step(4, C.s4, esc(C.s4p), C.s4l.map(esc),
+          { title: C.s4note, body: esc(C.s4noteb) }) +
+        step(5, C.s5, esc(C.s5p), C.s5l.map(esc),
+          { title: C.s5note, body: esc(C.s5noteb), warn: true }) +
+        '<section class="tut-section"><h3><span class="tut-num">✓</span>' + esc(C.tips) + '</h3>' +
+          '<div class="tut-grid2">' + C.tipsL.map(function (kv) {
+            return '<div class="tut-card"><dl class="tut-kv"><dt>' + esc(kv[0]) + '</dt><dd>' + esc(kv[1]) + '</dd></dl></div>';
+          }).join('') + '</div>' +
+        '</section>' +
+        '<p class="tut-foot">' + esc(C.foot) + '</p>' +
+      '</div>';
+  };
+
   // ---------- boot ----------
   (async function boot() {
     // Bind auth forms unconditionally: a form that is visible for any reason
