@@ -749,3 +749,47 @@ func TestGenPlistWorksInRemoteMode(t *testing.T) {
 		t.Fatalf("unexpected redirect: %s", loc)
 	}
 }
+
+func TestListSourcesIsStableSortedByName(t *testing.T) {
+	s, st := newTestServer(t)
+	if err := st.Update(func(d *store.Data) error {
+		// Insert in an order unrelated to the expected output.
+		d.Sources["s3"] = &store.Source{ID: "s3", Name: "Zebra", URL: "https://z"}
+		d.Sources["s1"] = &store.Source{ID: "s1", Name: "alpha", URL: "https://a"}
+		d.Sources["s2"] = &store.Source{ID: "s2", Name: "Beta", URL: "https://b"}
+		// Same name, different ID -> ID tie-breaker keeps it deterministic.
+		d.Sources["s0"] = &store.Source{ID: "s0", Name: "alpha", URL: "https://a2"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	user := &store.User{ID: "u1", Role: "user"}
+	for i := 0; i < 25; i++ {
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/sources", nil)
+		s.listSources(rr, req, user)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d", rr.Code)
+		}
+		var got []map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, 0, len(got))
+		for _, row := range got {
+			names = append(names, row["name"].(string))
+		}
+		want := []string{"alpha", "alpha", "Beta", "Zebra"}
+		if strings.Join(names, "|") != strings.Join(want, "|") {
+			t.Fatalf("request %d order = %v, want %v", i, names, want)
+		}
+	}
+	// Tie-breaker: the two "alpha" rows must always be s0 then s1.
+	rr := httptest.NewRecorder()
+	s.listSources(rr, httptest.NewRequest(http.MethodGet, "/api/sources", nil), user)
+	var got []map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if got[0]["id"] != "s0" || got[1]["id"] != "s1" {
+		t.Fatalf("name tie-breaker order = %v/%v, want s0/s1", got[0]["id"], got[1]["id"])
+	}
+}

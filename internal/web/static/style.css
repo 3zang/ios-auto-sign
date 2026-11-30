@@ -106,17 +106,17 @@ a.link:hover { text-decoration: underline; }
 .auth-foot { font-size: 11px; color: var(--text-tertiary); margin: 24px 0 0; }
 
 /* ---------- shell ---------- */
-/* Native-style header: a flat, solid bar pinned to the top with a hairline
-   separator. Only <main> scrolls, so content is clipped at the header edge. */
+/* The topbar keeps its original layout but drops the floating-card look
+   (border, radius, shadow and glass blur). Only <main> scrolls, so content is
+   clipped at the header's bottom edge naturally. */
 #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .app-header {
   position: relative; z-index: 40; flex: 0 0 auto;
-  background: var(--surface-solid);
-  border-bottom: 1px solid var(--border);
+  padding-top: 16px;
 }
 .topbar {
   position: relative; display: flex; align-items: center; gap: 12px;
-  min-height: 58px; padding: 8px 24px; margin: 0;
+  min-height: 64px; padding: 10px 24px; margin: 0 0 14px;
   border: 0; border-radius: 0;
   background: transparent; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -133,16 +133,17 @@ a.link:hover { text-decoration: underline; }
 .notice { padding: 12px 16px; border: 1px solid rgba(220, 160, 40, .22); border-radius: var(--radius-md); background: rgba(255, 214, 130, .18); color: #7a4b00; font-size: 13px; }
 /* Tabs wrap to the next line when they exceed the available width instead of
    scrolling horizontally, so they never hide behind the viewport edge. */
-.tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 24px 12px; }
-.tab { flex: 0 0 auto; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 7px 14px; cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 550; }
+.tabs { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 16px 24px 14px; }
+.tab { flex: 0 0 auto; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 9px 17px; cursor: pointer; color: var(--text-secondary); font-size: 14px; font-weight: 550; }
 .tab:hover { border-color: transparent; color: var(--text); background: var(--surface-muted); }
-.tab.active { background: var(--blue-soft); color: var(--blue); font-weight: 650; }
-.tab.active:hover { background: var(--blue-soft); color: var(--blue); }
-main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 56px; }
+.tab.active { background: var(--blue); color: #fff; font-weight: 600; box-shadow: var(--shadow-button); }
+.tab.active:hover { background: var(--blue-hover); color: #fff; }
+main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 56px; }
 .panel {
   padding: 26px; min-height: 260px;
-  border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--surface-solid); box-shadow: var(--shadow-card);
+  border: 1px solid var(--border); border-radius: var(--radius-xl);
+  background: var(--surface); box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
 }
 
 /* ---------- controls ---------- */
@@ -585,6 +586,9 @@ details[open] > summary { margin-bottom: 6px; }
   .notice { margin-top: 16px; margin-bottom: 0; }
   main { padding-left: 24px; padding-right: 24px; }
 }
+/* Breathing room between the tab row and the data panels below it. */
+.tabs { padding-bottom: 20px; }
+
 /* ---------- mobile ---------- */
 @media (max-width: 700px) {
   body { font-size: 14px; }
@@ -593,16 +597,16 @@ details[open] > summary { margin-bottom: 6px; }
   .auth-wrap { padding: 20px 16px; align-items: flex-start; }
   .auth-card { max-width: 420px; padding: 28px 20px 24px; border-radius: var(--radius-lg); }
   .auth-logo { width: 48px; height: 48px; margin-bottom: 16px; }
-  .app-header { padding-top: 0; }
-  .topbar { padding: 8px 14px; min-height: 54px; margin: 0; border: 0; border-radius: 0; gap: 8px; box-shadow: none; }
+  .app-header { padding-top: 12px; }
+  .topbar { padding: 8px 14px; min-height: 54px; margin: 0 0 10px; border: 0; border-radius: 0; gap: 8px; box-shadow: none; }
   .brand { font-size: 13px; }
   .brand-mark { width: 25px; height: 25px; }
   .brand-version { margin-left: 5px; padding: 1px 5px; font-size: 9px; }
   #who { display: none; }
   .notice { margin: 12px 16px 0; }
-  .tabs { padding: 0 16px 12px; gap: 5px; }
-  .tab { padding: 7px 11px; font-size: 13px; }
-  main { padding: 16px 16px 36px; }
+  .tabs { padding: 10px 16px 16px; gap: 6px; }
+  .tab { padding: 7px 12px; font-size: 13px; }
+  main { padding: 8px 16px 36px; }
   .panel { padding: 14px; border-radius: var(--radius-lg); overflow-x: auto; }
   table { min-width: 560px; }
   .card-grid { grid-template-columns: 1fr; gap: 12px; }

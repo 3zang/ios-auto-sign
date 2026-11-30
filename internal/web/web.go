@@ -374,7 +374,21 @@ func sourceView(v *store.Source, myInterval, defaultInterval int) map[string]any
 func (s *Server) listSources(w http.ResponseWriter, _ *http.Request, u *store.User) {
 	out := []map[string]any{}
 	s.st.View(func(d *store.Data) {
+		// store.Data.Sources is a map: iterating it directly yields a different
+		// order on every request. Sort by name (case-insensitive) with ID as a
+		// tie-breaker so the table keeps a stable, predictable order.
+		items := make([]*store.Source, 0, len(d.Sources))
 		for _, v := range d.Sources {
+			items = append(items, v)
+		}
+		sort.Slice(items, func(i, j int) bool {
+			ni, nj := strings.ToLower(items[i].Name), strings.ToLower(items[j].Name)
+			if ni != nj {
+				return ni < nj
+			}
+			return items[i].ID < items[j].ID
+		})
+		for _, v := range items {
 			out = append(out, sourceView(v, u.SourceIntervals[v.ID], v.IntervalMinutes))
 		}
 	})
