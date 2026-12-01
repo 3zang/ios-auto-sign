@@ -29,6 +29,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # The annotated tag message is used as the release changelog, so the
+          # tag object itself must be present locally.
+          fetch-tags: true
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -83,6 +86,10 @@ jobs:
           # The annotated tag message is the release changelog. Writing it here
           # keeps the GitHub Release in sync with what was committed at tag time.
           TAG_MSG="$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null || true)"
+          if [ -z "$TAG_MSG" ]; then
+            # Fallback for tags created by workflow_dispatch (no local object).
+            TAG_MSG="$(git log -1 --pretty=%B)"
+          fi
           {
             if [ -n "$TAG_MSG" ]; then
               printf '%s\n\n' "$TAG_MSG"

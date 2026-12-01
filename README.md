@@ -264,6 +264,9 @@ cp config.example.json config.json
 
 # Windows
 ios-auto-sign.exe
+
+# 查看构建版本（不加载配置、不读写数据目录）
+./ios-auto-sign --version
 ```
 
 默认监听 `127.0.0.1:8080`，浏览器打开 `http://127.0.0.1:8080`。要允许局域网设备访问，把 `listen` 改成 `0.0.0.0:8080`（或用 `IOS_SIGN_LISTEN`）。

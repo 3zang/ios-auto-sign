@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -22,7 +23,15 @@ import (
 
 func main() {
 	configPath := flag.String("config", "", "path to config.json")
+	showVersion := flag.Bool("version", false, "print the build version and exit")
 	flag.Parse()
+
+	// Handle --version before any config, key or store work so it can be used
+	// by scripts and health checks without touching the data directory.
+	if *showVersion {
+		fmt.Println(web.Version)
+		return
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
