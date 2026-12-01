@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -364,6 +365,33 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	force := m.cfg.SignOptions.Force || cfg.SignOptions.Force
 	adhoc := m.cfg.SignOptions.Adhoc || cfg.SignOptions.Adhoc
 
+	// A custom name passed via zsign -n only rewrites Info.plist. Any
+	// *.lproj/InfoPlist.strings that defines CFBundleDisplayName or
+	// CFBundleName would still win on device, so rewrite those first. The
+	// patched copy must be signed afterwards; editing a signed IPA would
+	// invalidate its signature. Failures fall back to the original file.
+	signInput := unsigned
+	var prepLog strings.Builder
+	// Only an explicit custom name should override localized strings. When the
+	// user did not set one, the IPA keeps its own per-language display names.
+	if strings.TrimSpace(cfg.DisplayName) != "" {
+		patched := filepath.Join(work, "patched.ipa")
+		warns, err := rewriteLocalizedNames(unsigned, patched, name)
+		if err != nil {
+			prepLog.WriteString("localized names: " + err.Error() + "\n")
+			log.Printf("signing: job %s: rewrite localized names: %v", job.ID, err)
+		} else if verr := validateIPA(patched); verr != nil {
+			prepLog.WriteString("localized names: patched IPA invalid, using original: " + verr.Error() + "\n")
+			log.Printf("signing: job %s: patched IPA invalid: %v", job.ID, verr)
+		} else {
+			signInput = patched
+			for _, w := range warns {
+				prepLog.WriteString("localized names: " + w + "\n")
+				log.Printf("signing: job %s: %s", job.ID, w)
+			}
+		}
+	}
+
 	outIPA := filepath.Join(work, "signed.ipa")
 	args := make([]string, 0, 16)
 	if adhoc {
@@ -387,13 +415,13 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	args = append(args, "-z", strconv.Itoa(zipLevel), "-o", outIPA)
 	args = append(args, m.cfg.SignOptions.ExtraArgs...)
 	args = append(args, cfg.SignOptions.ExtraArgs...)
-	args = append(args, unsigned)
+	args = append(args, signInput)
 
 	signCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(signCtx, m.cfg.ZsignPath, args...)
 	output, cmdErr := cmd.CombinedOutput()
-	logText := redact(string(output), password)
+	logText := prepLog.String() + redact(string(output), password)
 	if cmdErr != nil {
 		return logText + "\n" + redact(cmdErr.Error(), password),
 			fmt.Errorf("zsign failed: %s", redact(cmdErr.Error(), password))
