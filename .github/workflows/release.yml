@@ -33,6 +33,22 @@ jobs:
           # tag object itself must be present locally.
           fetch-tags: true
 
+      - name: Fetch release tag object
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            TAG="${INPUT_TAG}"
+          fi
+          if [ -n "$TAG" ]; then
+            # Checkout may only fetch the peeled commit; fetch the tag object
+            # explicitly so `git tag --format='%(contents)'` can read it.
+            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" || true
+            git cat-file -t "$TAG" || true
+          fi
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
