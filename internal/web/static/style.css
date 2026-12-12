@@ -552,6 +552,18 @@ details[open] > summary { margin-bottom: 6px; }
 .dialog-close { position: absolute; top: 16px; right: 16px; z-index: 2; display: grid; width: 34px; height: 34px; place-items: center; padding: 0 0 2px; border: 0; border-radius: 50%; background: var(--surface-muted); color: var(--text-secondary); font-size: 23px; line-height: 1; }
 .dialog-close:hover { background: var(--border-strong); color: var(--text); }
 .qr-dialog-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 38px 34px 32px; text-align: center; }
+
+/* ---------- signing log ---------- */
+.log-dialog { width: min(860px, calc(100vw - 32px)); max-width: none; }
+.log-dialog-content { position: relative; z-index: 1; padding: 34px 30px 28px; }
+.log-dialog-content h2 { margin: 6px 0 16px; font-size: 22px; }
+.log-pre {
+  max-height: 60vh; overflow: auto; margin: 0; padding: 16px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface-muted); color: var(--text);
+  font: 12px/1.55 var(--font-mono);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 .qr-dialog-content h2 { margin: 8px 0 0; font-size: 29px; font-weight: 680; letter-spacing: -.04em; }
 .qr-frame { display: grid; width: 296px; max-width: 100%; aspect-ratio: 1; place-items: center; margin-top: 24px; padding: 12px; border: 1px solid rgba(0, 0, 0, .07); border-radius: 24px; background: #fff; box-shadow: 0 18px 44px rgba(0, 0, 0, .12); }
 .qr-frame img { width: 100%; height: 100%; border-radius: 12px; object-fit: contain; image-rendering: crisp-edges; }
@@ -605,6 +617,9 @@ details[open] > summary { margin-bottom: 6px; }
   h2 { font-size: 18px; }
   .auth-dialog { width: calc(100vw - 24px); }
   .auth-card { max-width: 420px; padding: 28px 20px 24px; border-radius: var(--radius-lg); }
+  .log-dialog { width: calc(100vw - 24px); }
+  .log-dialog-content { padding: 26px 18px 20px; }
+  .log-pre { max-height: 55vh; font-size: 11px; }
   .auth-logo { width: 48px; height: 48px; margin-bottom: 16px; }
   .app-header { padding-top: 12px; }
   .topbar { padding: 8px 14px; min-height: 54px; margin: 0 0 10px; border: 0; border-radius: 0; gap: 8px; box-shadow: none; }

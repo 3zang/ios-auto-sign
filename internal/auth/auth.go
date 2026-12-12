@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"ios-auto-sign/internal/secure"
@@ -16,15 +17,23 @@ import (
 const cookieName = "ias_session"
 const sessionTTL = 30 * 24 * time.Hour // 1 month
 
+const seenThrottle = 5 * time.Minute
+
 type Manager struct {
 	st           *store.Store
 	secureCookie bool
+
+	// lastSeen throttles LastSeenAt writes: authenticated requests are frequent,
+	// but the JSON store is rewritten in full on every Update.
+	mu       sync.Mutex
+	lastSeen map[string]time.Time
 }
 
 func New(st *store.Store, publicBaseURL string) *Manager {
 	return &Manager{
 		st:           st,
 		secureCookie: strings.HasPrefix(strings.ToLower(publicBaseURL), "https://"),
+		lastSeen:     map[string]time.Time{},
 	}
 }
 
@@ -72,14 +81,19 @@ func (m *Manager) Login(username, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s := &store.Session{Token: token, UserID: u.ID, ExpiresAt: time.Now().Add(sessionTTL)}
+	now := time.Now()
+	s := &store.Session{Token: token, UserID: u.ID, ExpiresAt: now.Add(sessionTTL)}
 	if err := m.st.Update(func(d *store.Data) error {
 		for k, v := range d.Sessions {
-			if time.Now().After(v.ExpiresAt) {
+			if now.After(v.ExpiresAt) {
 				delete(d.Sessions, k)
 			}
 		}
 		d.Sessions[token] = s
+		if stored := d.Users[u.ID]; stored != nil {
+			stored.LastLoginAt = now
+			stored.LastSeenAt = now
+		}
 		return nil
 	}); err != nil {
 		return "", err
@@ -110,7 +124,30 @@ func (m *Manager) CurrentUser(r *http.Request) (*store.User, bool) {
 			out = &cp
 		}
 	})
+	if out != nil {
+		m.touch(out.ID)
+	}
 	return out, out != nil
+}
+
+// touch records LastSeenAt at most once per seenThrottle per account. Failures
+// are ignored: activity tracking must never break authentication.
+func (m *Manager) touch(userID string) {
+	now := time.Now()
+	m.mu.Lock()
+	if last, ok := m.lastSeen[userID]; ok && now.Sub(last) < seenThrottle {
+		m.mu.Unlock()
+		return
+	}
+	m.lastSeen[userID] = now
+	m.mu.Unlock()
+
+	_ = m.st.Update(func(d *store.Data) error {
+		if u := d.Users[userID]; u != nil {
+			u.LastSeenAt = now
+		}
+		return nil
+	})
 }
 
 func (m *Manager) SetCookie(w http.ResponseWriter, token string) {

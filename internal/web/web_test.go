@@ -957,3 +957,43 @@ func TestGuestSourcesOnlySeeDefaultSource(t *testing.T) {
 		}
 	}
 }
+
+func TestListUsersSortedByCreatedAtDesc(t *testing.T) {
+	s, st := newGuestTestServer(t)
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := st.Update(func(d *store.Data) error {
+		d.Users["admin"] = &store.User{ID: "admin", Username: "root", Role: "admin", CreatedAt: base}
+		d.Users["u1"] = &store.User{ID: "u1", Username: "alice", Role: "user", CreatedAt: base.Add(time.Hour)}
+		d.Users["u2"] = &store.User{ID: "u2", Username: "bob", Role: "user", CreatedAt: base.Add(2 * time.Hour), LastLoginAt: base.Add(3 * time.Hour)}
+		d.Users["u3"] = &store.User{ID: "u3", Username: "carol", Role: "user", CreatedAt: base.Add(3 * time.Hour)}
+		d.Sessions["tok"] = &store.Session{Token: "tok", UserID: "admin", ExpiresAt: time.Now().Add(time.Hour)}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
+	req.AddCookie(&http.Cookie{Name: "ias_session", Value: "tok"})
+	rr := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /api/users = %d", rr.Code)
+	}
+	var out []map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"carol", "bob", "alice", "root"}
+	if len(out) != len(want) {
+		t.Fatalf("got %d users, want %d", len(out), len(want))
+	}
+	for i, name := range want {
+		if out[i]["username"] != name {
+			t.Errorf("position %d = %v, want %s", i, out[i]["username"], name)
+		}
+	}
+	for _, key := range []string{"last_login_at", "last_seen_at"} {
+		if _, ok := out[0][key]; !ok {
+			t.Errorf("user payload missing %s", key)
+		}
+	}
+}

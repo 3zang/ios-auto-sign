@@ -119,6 +119,16 @@
   </div>
 </dialog>
 
+<dialog class="qr-dialog log-dialog" id="logDialog" aria-labelledby="logDialogTitle">
+  <div class="dialog-glow" aria-hidden="true"></div>
+  <button class="dialog-close" id="closeLogButton" type="button" aria-label="关闭日志">×</button>
+  <div class="log-dialog-content">
+    <p class="section-kicker">SIGNING LOG</p>
+    <h2 id="logDialogTitle">签名日志</h2>
+    <pre class="log-pre" id="logContent"></pre>
+  </div>
+</dialog>
+
 <dialog class="qr-dialog" id="qrDialog" aria-labelledby="qrDialogTitle">
   <div class="dialog-glow" aria-hidden="true"></div>
   <button class="dialog-close" id="closeQrButton" type="button" aria-label="关闭二维码">×</button>

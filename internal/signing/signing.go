@@ -247,9 +247,9 @@ func (m *Manager) run(ctx context.Context, jobID string) {
 		return
 	}
 	logText, err := m.execute(ctx, job)
-	if len(logText) > 8192 {
-		logText = logText[len(logText)-8192:]
-	}
+	// Keep the context header and command (head) as well as zsign's output
+	// (tail); a pure tail cut would hide the command that caused the failure.
+	logText = truncateLog(logText, 8192)
 	_ = m.st.Update(func(d *store.Data) error {
 		if j := d.Jobs[jobID]; j != nil {
 			j.Log = logText
@@ -298,45 +298,56 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 			iconURL = app.IconURL
 		}
 	})
+	// Everything below is written to job.Log so a failed signature can be
+	// diagnosed from the console without access to the server.
+	var diag strings.Builder
+	diagf := func(format string, args ...any) {
+		fmt.Fprintf(&diag, format+"\n", args...)
+	}
+	diag.WriteString("=== signing context ===\n")
+	diagf("job=%s user=%s", job.ID, job.UserID)
+	diagf("app=%q bundle=%q version=%q build=%q", app.Name, app.BundleID, ver.Version, ver.BuildVersion)
+	diagf("cert=%q cert_id=%s", cert.Name, cert.ID)
+
 	if !ok || ver.DownloadURL == "" || cert.P12Enc == "" {
-		return "", errors.New("missing app, version or certificate data")
+		return diag.String(), errors.New("missing app, version or certificate data")
 	}
 
 	tmpRoot := m.cfg.Dir("tmp")
 	if err := os.MkdirAll(tmpRoot, 0o700); err != nil {
-		return "", err
+		return diag.String(), err
 	}
 	work, err := os.MkdirTemp(tmpRoot, "job-"+job.ID+"-")
 	if err != nil {
-		return "", err
+		return diag.String(), err
 	}
 	defer os.RemoveAll(work)
 
 	unsigned := filepath.Join(work, "unsigned.ipa")
 	if err := download(ctx, m.downloadHTTP, ver.DownloadURL, unsigned); err != nil {
-		return "", fmt.Errorf("download unsigned IPA: %w", err)
+		return diag.String(), fmt.Errorf("download unsigned IPA: %w", err)
 	}
 
 	p12, err := secure.Decrypt(cert.P12Enc, m.key)
 	if err != nil {
-		return "", fmt.Errorf("decrypt p12: %w", err)
+		return diag.String(), fmt.Errorf("decrypt p12: %w", err)
 	}
 	passwordBytes, err := secure.Decrypt(cert.PasswordEnc, m.key)
 	if err != nil {
-		return "", fmt.Errorf("decrypt p12 password: %w", err)
+		return diag.String(), fmt.Errorf("decrypt p12 password: %w", err)
 	}
 	prov, err := secure.Decrypt(cert.ProvisionEnc, m.key)
 	if err != nil {
-		return "", fmt.Errorf("decrypt provisioning profile: %w", err)
+		return diag.String(), fmt.Errorf("decrypt provisioning profile: %w", err)
 	}
 	password := string(passwordBytes)
 	p12Path := filepath.Join(work, "cert.p12")
 	provPath := filepath.Join(work, "dev.mobileprovision")
 	if err := os.WriteFile(p12Path, p12, 0o600); err != nil {
-		return "", err
+		return diag.String(), err
 	}
 	if err := os.WriteFile(provPath, prov, 0o600); err != nil {
-		return "", err
+		return diag.String(), err
 	}
 
 	iconInWork := ""
@@ -371,22 +382,21 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	// patched copy must be signed afterwards; editing a signed IPA would
 	// invalidate its signature. Failures fall back to the original file.
 	signInput := unsigned
-	var prepLog strings.Builder
 	// Only an explicit custom name should override localized strings. When the
 	// user did not set one, the IPA keeps its own per-language display names.
 	if strings.TrimSpace(cfg.DisplayName) != "" {
 		patched := filepath.Join(work, "patched.ipa")
 		warns, err := rewriteLocalizedNames(unsigned, patched, name)
 		if err != nil {
-			prepLog.WriteString("localized names: " + err.Error() + "\n")
+			diagf("localized names: %v", err)
 			log.Printf("signing: job %s: rewrite localized names: %v", job.ID, err)
 		} else if verr := validateIPA(patched); verr != nil {
-			prepLog.WriteString("localized names: patched IPA invalid, using original: " + verr.Error() + "\n")
+			diagf("localized names: patched IPA invalid, using original: %v", verr)
 			log.Printf("signing: job %s: patched IPA invalid: %v", job.ID, verr)
 		} else {
 			signInput = patched
 			for _, w := range warns {
-				prepLog.WriteString("localized names: " + w + "\n")
+				diagf("localized names: %s", w)
 				log.Printf("signing: job %s: %s", job.ID, w)
 			}
 		}
@@ -417,14 +427,66 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	args = append(args, cfg.SignOptions.ExtraArgs...)
 	args = append(args, signInput)
 
+	// Log the exact command first: it is the fastest way to see what zsign was
+	// asked to do. The password is replaced before it reaches the log.
+	zsignPath := m.cfg.ZsignPath
+	if resolved, err := exec.LookPath(zsignPath); err == nil {
+		zsignPath = resolved
+	}
+	diagf("command=%s %s", zsignPath, quoteArgs(redactArgs(args)))
+
+	// Fingerprint every input so a failure can be tied to a specific build.
+	if st, err := os.Stat(signInput); err == nil {
+		sum, herr := fileSHA256(signInput)
+		if herr != nil {
+			sum = "unavailable: " + herr.Error()
+		}
+		diagf("input=%s size=%d sha256=%s", filepath.Base(signInput), st.Size(), sum)
+	} else {
+		diagf("input=%s stat_error=%v", signInput, err)
+	}
+	if iconInWork != "" {
+		if st, err := os.Stat(iconInWork); err == nil {
+			diagf("icon=%s size=%d png=%t", filepath.Base(iconInWork), st.Size(), isPNG(iconInWork))
+		}
+	} else {
+		diag.WriteString("icon=none\n")
+	}
+	if st, err := os.Stat(p12Path); err == nil {
+		diagf("p12=%s size=%d", filepath.Base(p12Path), st.Size())
+	}
+	diagf("options force=%t adhoc=%t zip=%d name=%q bundle_override=%q",
+		force, adhoc, zipLevel, name, cfg.BundleIDOverride)
+
+	if st, err := os.Stat(zsignPath); err == nil {
+		diagf("zsign=%s size=%d mtime=%s version=%s",
+			zsignPath, st.Size(), st.ModTime().Format(time.RFC3339), zsignVersion(zsignPath))
+	} else {
+		diagf("zsign=%s stat_error=%v", zsignPath, err)
+	}
+
 	signCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(signCtx, m.cfg.ZsignPath, args...)
+	started := time.Now()
 	output, cmdErr := cmd.CombinedOutput()
-	logText := prepLog.String() + redact(string(output), password)
+	elapsed := time.Since(started)
+	exitCode := -1
+	if cmdErr == nil {
+		exitCode = 0
+	} else if ee, ok := cmdErr.(*exec.ExitError); ok {
+		exitCode = ee.ExitCode()
+	}
+	diag.WriteString("=== zsign output ===\n")
+	diag.WriteString(redact(string(output), password))
+	diag.WriteString("\n=== result ===\n")
+	diagf("exit=%d elapsed=%s", exitCode, elapsed.Round(time.Millisecond))
 	if cmdErr != nil {
-		return logText + "\n" + redact(cmdErr.Error(), password),
-			fmt.Errorf("zsign failed: %s", redact(cmdErr.Error(), password))
+		diagf("error=%s", redact(cmdErr.Error(), password))
+	}
+	logText := diag.String()
+	if cmdErr != nil {
+		return logText, fmt.Errorf("zsign failed: %s", redact(cmdErr.Error(), password))
 	}
 	if err := validateIPA(outIPA); err != nil {
 		return logText, fmt.Errorf("signed IPA validation: %w", err)

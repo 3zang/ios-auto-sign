@@ -24,6 +24,11 @@ type User struct {
 	PasswordHash string    `json:"password_hash"`
 	Role         string    `json:"role"` // admin | user
 	CreatedAt    time.Time `json:"created_at"`
+	// LastLoginAt is stamped on every successful password login.
+	LastLoginAt time.Time `json:"last_login_at"`
+	// LastSeenAt is refreshed on authenticated requests, throttled by the auth
+	// manager so the JSON store is not rewritten on every API call.
+	LastSeenAt time.Time `json:"last_seen_at"`
 	// Bark is this user's personal push target. Empty/disabled means no
 	// notifications are sent to this account.
 	Bark BarkConfig `json:"bark"`

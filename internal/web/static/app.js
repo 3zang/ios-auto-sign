@@ -31,6 +31,12 @@
     } catch (e) { return String(t); }
   }
   function fmtSize(n) { return n ? (n / 1048576).toFixed(1) + ' MB' : '-'; }
+  // Zero timestamps (old accounts that predate activity tracking) serialise as
+  // 0001-01-01; show a dash instead of that date.
+  function fmtUserTime(t) {
+    if (!t || String(t).indexOf('0001-01-01') === 0) return '-';
+    return fmtDateTime(t);
+  }
 
   // Human-readable server uptime. Built from the boot-time snapshot plus
   // elapsed wall time so it ticks up live without re-fetching the API.
@@ -787,9 +793,12 @@
       return '<span class="tag ' + cls + '">' + esc(st) + '</span>';
     }
     var jrows = currentJobs.map(function (j) {
+      var logBtn = j.log
+        ? '<button class="chip" type="button" data-action="view-log" data-id="' + esc(j.id) + '">' + tr('查看日志') + '</button>'
+        : '<span class="muted">-</span>';
       return '<tr><td class="mono">' + esc(j.id) + '</td><td>' + tag(j.status) + '</td>' +
         '<td>' + esc(fmtTime(j.created_at)) + '</td><td>' + esc(fmtTime(j.finished_at)) + '</td>' +
-        '<td class="mono">' + esc(j.error || '-') + '</td></tr>';
+        '<td class="mono">' + esc(j.error || '-') + '</td><td>' + logBtn + '</td></tr>';
     }).join('');
 
     var total = jobArtifacts.length;
@@ -818,8 +827,8 @@
         '</select>' + tr('条') + '</label>' +
       '</div>' : '') +
       '<h2 style="margin-top:26px">' + tr('签名任务') + '（' + tr('仅保留最近 5 条') + '）</h2>' +
-      '<table><thead><tr><th>' + tr('任务 ID') + '</th><th>' + tr('状态') + '</th><th>' + tr('创建') + '</th><th>' + tr('完成') + '</th><th>' + tr('错误') + '</th></tr></thead><tbody>' +
-      (jrows || '<tr><td colspan="5" class="muted">' + tr('暂无任务') + '</td></tr>') + '</tbody></table>';
+      '<table><thead><tr><th>' + tr('任务 ID') + '</th><th>' + tr('状态') + '</th><th>' + tr('创建') + '</th><th>' + tr('完成') + '</th><th>' + tr('错误') + '</th><th>' + tr('日志') + '</th></tr></thead><tbody>' +
+      (jrows || '<tr><td colspan="6" class="muted">' + tr('暂无任务') + '</td></tr>') + '</tbody></table>';
 
     $$('#panel-jobs button[data-page]').forEach(function (b) {
       b.onclick = function () {
@@ -837,6 +846,12 @@
         renderJobs();
       };
     }
+    $$('#panel-jobs button[data-action="view-log"]').forEach(function (b) {
+      b.onclick = function () {
+        var job = currentJobs.filter(function (x) { return x.id === b.dataset.id; })[0];
+        if (job) openLogDialog(job);
+      };
+    });
   }
 
   // ---------- settings centre ----------
@@ -1058,19 +1073,24 @@
       var delBtn = isSelf
         ? '<button class="danger" disabled title="' + tr('不能删除当前登录的账号') + '">' + tr('删除') + '</button>'
         : '<button class="danger" data-action="delete-user" data-id="' + esc(u.id) + '" data-name="' + esc(u.username) + '">' + tr('删除') + '</button>';
+      // Prefer the throttled activity timestamp; fall back to the last login
+      // for accounts that have not made an authenticated request since upgrade.
+      var lastSeen = u.last_seen_at && String(u.last_seen_at).indexOf('0001-01-01') !== 0
+        ? u.last_seen_at : u.last_login_at;
       return '<tr>' +
         '<td data-i18n-skip><b>' + esc(u.username) + '</b></td>' +
         '<td>' + roleTag + '</td>' +
         '<td class="mono">' + esc(fmtDateTime(u.created_at)) + '</td>' +
+        '<td class="mono">' + esc(fmtUserTime(lastSeen)) + '</td>' +
         '<td>' + delBtn + '</td>' +
       '</tr>';
     }).join('');
     panel.innerHTML =
       '<p class="section-kicker">USERS</p>' +
       '<h2>已注册用户</h2>' +
-      '<div class="hint">' + list.length + ' 位用户已注册。删除用户会同时移除其个人配置、通知设置与登录会话。</div>' +
-      '<table><thead><tr><th>用户名</th><th>角色</th><th>注册时间</th><th>' + tr('操作') + '</th></tr></thead>' +
-      '<tbody>' + (rows || '<tr><td colspan="4" class="muted">暂无用户</td></tr>') + '</tbody></table>';
+      '<div class="hint">' + list.length + ' 位用户已注册（按注册时间倒序）。删除用户会同时移除其个人配置、通知设置与登录会话。</div>' +
+      '<table><thead><tr><th>用户名</th><th>角色</th><th>注册时间</th><th>' + tr('最后活跃') + '</th><th>' + tr('操作') + '</th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="5" class="muted">暂无用户</td></tr>') + '</tbody></table>';
   };
 
   // ---------- install (account scoped, shown as a tab) ----------
@@ -1191,6 +1211,29 @@
     $('#closeDetailButton').onclick = closeDetailDialog;
     $('#detailDialog').addEventListener('click', function (e) {
       if (e.target === $('#detailDialog')) closeDetailDialog();
+    });
+  }
+
+  // Signing job log: the redacted zsign command, input fingerprints and the
+  // full zsign output are stored on the job and shown verbatim.
+  function openLogDialog(job) {
+    var dlg = $('#logDialog');
+    if (!dlg) return;
+    $('#logDialogTitle').textContent = tr('签名日志') + ' · ' + (job.id || '');
+    $('#logContent').textContent = job.log || tr('暂无日志');
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+    else dlg.setAttribute('open', '');
+  }
+  function closeLogDialog() {
+    var dlg = $('#logDialog');
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function bindLogDialog() {
+    $('#closeLogButton').onclick = closeLogDialog;
+    $('#logDialog').addEventListener('click', function (e) {
+      if (e.target === $('#logDialog')) closeLogDialog();
     });
   }
 
@@ -1521,6 +1564,7 @@
     bindQrDialog();
     bindIconDialog();
     bindDetailDialog();
+    bindLogDialog();
     // A 401 here is the normal guest path, not an error: the console is
     // browseable without an account, but account-scoped tabs stay hidden.
     try { me = await api('/api/me'); } catch (e) { me = null; }

@@ -30,6 +30,11 @@
     '退出': 'Sign out',
     '关闭登录': 'Close sign-in',
     '请先登录后再执行此操作': 'Sign in to continue',
+    '最后活跃': 'Last active',
+    '查看日志': 'View log',
+    '签名日志': 'Signing log',
+    '关闭日志': 'Close log',
+    '暂无日志': 'No log available',
     '控制台': 'Console',
     '登录控制台': 'Sign in to console',
 

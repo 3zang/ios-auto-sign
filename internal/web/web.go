@@ -1548,14 +1548,22 @@ func (s *Server) listUsers(w http.ResponseWriter, _ *http.Request, u *store.User
 	s.st.View(func(d *store.Data) {
 		for _, usr := range d.Users {
 			out = append(out, map[string]any{
-				"id":         usr.ID,
-				"username":   usr.Username,
-				"role":       usr.Role,
-				"created_at": usr.CreatedAt,
+				"id":            usr.ID,
+				"username":      usr.Username,
+				"role":          usr.Role,
+				"created_at":    usr.CreatedAt,
+				"last_login_at": usr.LastLoginAt,
+				"last_seen_at":  usr.LastSeenAt,
 			})
 		}
 	})
+	// Newest registrations first; username is only a deterministic tie-breaker.
 	sort.Slice(out, func(i, j int) bool {
+		ti, _ := out[i]["created_at"].(time.Time)
+		tj, _ := out[j]["created_at"].(time.Time)
+		if !ti.Equal(tj) {
+			return ti.After(tj)
+		}
 		return out[i]["username"].(string) < out[j]["username"].(string)
 	})
 	writeJSON(w, http.StatusOK, out)
