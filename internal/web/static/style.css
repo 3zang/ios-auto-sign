@@ -389,11 +389,12 @@ th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; font-s
 tr:last-child td { border-bottom: none; }
 .mono { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
-/* Size each card by its own content. CSS Grid's default `align-items: stretch`
-   makes every card in a row as tall as the tallest one, so expanding the
-   "配置签名元数据" details on one card visibly stretches its neighbours (their
-   card-body is pushed down by margin-top:auto) as if they expanded too. */
-#panel-apps .card-grid { align-items: start; }
+/* Apps use one flex column per visual column. A CSS Grid row is as tall as its
+   tallest item, so expanding "配置签名元数据" on one card leaves a large empty
+   gap beside it even with align-items:start. Independent columns mean an
+   expanded card only grows its own column. */
+#panel-apps .card-grid { display: flex; align-items: flex-start; gap: 20px; }
+#panel-apps .app-col { display: flex; flex-direction: column; gap: 20px; flex: 1 1 0; min-width: 0; }
 .card {
   position: relative; padding: 22px; overflow: hidden;
   display: flex; flex-direction: column;
@@ -634,6 +635,7 @@ details[open] > summary { margin-bottom: 6px; }
   .panel { padding: 14px; border-radius: var(--radius-lg); overflow-x: auto; }
   table { min-width: 560px; }
   .card-grid { grid-template-columns: 1fr; gap: 12px; }
+  #panel-apps .card-grid, #panel-apps .app-col { gap: 12px; }
   .card { padding: 16px; border-radius: var(--radius-lg); }
   .form-row { grid-template-columns: 1fr; gap: 12px; }
   .form-row .wide { grid-column: auto; }
