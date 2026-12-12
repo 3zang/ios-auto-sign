@@ -458,6 +458,18 @@ tr:last-child td { border-bottom: none; }
 .toast.error { background: var(--red); }
 details > summary { cursor: pointer; color: var(--blue); font-size: 13px; font-weight: 600; padding: 4px 0; }
 details[open] > summary { margin-bottom: 6px; }
+/* Expanded app config floats above the cards below it instead of growing the
+   card. Keeping it out of the document flow means the card height never changes,
+   so no other card moves and CSS columns never rebalance. */
+#panel-apps .card.expanded { overflow: visible; z-index: 5; }
+#panel-apps .card.expanded::after { display: none; }
+#panel-apps details[open] > summary { margin-bottom: 0; }
+#panel-apps .card.expanded .app-config {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 10;
+  margin-top: 10px; padding: 18px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  background: var(--surface-solid); box-shadow: 0 20px 60px rgba(0, 0, 0, .22);
+}
 
 /* per-app version update detail: a "更多" button opens the full changelog popup */
 .app-update { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }

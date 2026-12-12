@@ -604,6 +604,12 @@
       '</div>' : '');
 
     bindUpdateTips();
+    $$('#panel-apps .card details').forEach(function (d) {
+      var card = d.closest('.card');
+      var sync = function () { card.classList.toggle('expanded', d.open); };
+      d.addEventListener('toggle', sync);
+      sync();
+    });
     $$('.app-config').forEach(function (f) {
       var c = f.dataset.id;
       // restore current selections that were rendered as plain options
