@@ -554,7 +554,7 @@
             '<label class="inline"><input type="checkbox" name="enabled" ' + (c.enabled ? 'checked' : '') + '> 启用自动签名</label>' +
             '<label>显示名称<input name="display_name" value="' + esc(c.display_name || '') + '" placeholder="' + esc(a.name) + '"></label>' +
             '<label>图标来源<select name="icon_source">' +
-              '<option value="original"' + (src === 'original' ? ' selected' : '') + '>订阅源原始图标</option>' +
+              '<option value="original"' + (src === 'original' ? ' selected' : '') + '>保持 IPA 原图标（不替换）</option>' +
               '<option value="library"' + (src === 'library' ? ' selected' : '') + '>管理员图标库</option>' +
               '<option value="custom"' + (src === 'custom' ? ' selected' : '') + '>自定义 URL</option>' +
             '</select></label>' +
@@ -1496,7 +1496,7 @@
       s3noteb: '常规签名需要 .p12 + 密码 + .mobileprovision。只有 ad-hoc 模式可以不用证书。',
       s4: '配置应用签名',
       s4p: '在「应用与配置」中找到你的应用，展开「配置签名元数据」，设置好选项后保存。',
-      s4l: ['勾选「启用自动签名」，检测到新版本时才会自动重签名。', '设置显示名称，并选择图标来源：订阅源原始图标、图标库或自定义 URL。', '选择证书；可选覆盖包名、设置压缩级别（0–9）、强制签名或 ad-hoc 模式。', '只有「已启用 + 已保存配置」的应用才会自动创建签名任务；也可点「立即签名」手动触发。'],
+      s4l: ['勾选「启用自动签名」，检测到新版本时才会自动重签名。', '设置显示名称，并选择图标来源：保持 IPA 原图标、图标库或自定义 URL。', '选择证书；可选覆盖包名、设置压缩级别（0–9）、强制签名或 ad-hoc 模式。', '只有「已启用 + 已保存配置」的应用才会自动创建签名任务；也可点「立即签名」手动触发。'],
       s4note: '自定义图标',
       s4noteb: '自定义图标会通过 zsign -I 写入 IPA，因此安装到设备后的桌面图标也会改变。',
       s5: '安装到 iPhone',

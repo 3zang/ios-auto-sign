@@ -206,7 +206,7 @@
     '配置签名元数据': 'Configure signing metadata',
     '显示名称': 'Display name',
     '图标来源': 'Icon source',
-    '订阅源原始图标': 'Original source icon',
+    '保持 IPA 原图标（不替换）': 'Keep the IPA icon (no override)',
     '管理员图标库': 'Admin icon library',
     '自定义 URL': 'Custom URL',
     '选择图标': 'Choose icon',

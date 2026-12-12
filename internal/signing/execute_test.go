@@ -188,3 +188,93 @@ func TestExecuteSuccessRecordsArtifact(t *testing.T) {
 		t.Fatalf("artifacts = %d, want 1", artifacts)
 	}
 }
+
+func iconServer(t *testing.T, body []byte) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func setIcon(t *testing.T, st *store.Store, appIcon, source, customURL string) {
+	t.Helper()
+	if err := st.Update(func(d *store.Data) error {
+		if a := d.Apps["app1"]; a != nil {
+			a.IconURL = appIcon
+		}
+		if c := d.AppConfigs[store.ConfigKey("u1", "app1")]; c != nil {
+			c.IconSource = source
+			c.IconCustomURL = customURL
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func commandLine(logText string) string {
+	for _, line := range strings.Split(logText, "\n") {
+		if strings.HasPrefix(line, "command=") {
+			return line
+		}
+	}
+	return ""
+}
+
+func TestExecuteOriginalIconDoesNotPassI(t *testing.T) {
+	t.Setenv("FAKE_ZSIGN", "1")
+	t.Setenv("FAKE_ZSIGN_EXIT", "0")
+	m, st, job := newExecuteFixture(t)
+	png := []byte("\x89PNG\r\n\x1a\nrest")
+	setIcon(t, st, iconServer(t, png), "original", "")
+
+	logText, err := m.execute(context.Background(), job)
+	if err != nil {
+		t.Fatalf("execute: %v\n%s", err, logText)
+	}
+	if !strings.Contains(logText, "icon=none") {
+		t.Errorf("expected icon=none for original mode:/n%s", logText)
+	}
+	if strings.Contains(commandLine(logText), " -I ") {
+		t.Errorf("original mode must not pass -I:/n%s", commandLine(logText))
+	}
+}
+
+func TestExecuteCustomNonPNGIconIsSkipped(t *testing.T) {
+	t.Setenv("FAKE_ZSIGN", "1")
+	t.Setenv("FAKE_ZSIGN_EXIT", "0")
+	m, st, job := newExecuteFixture(t)
+	setIcon(t, st, "", "custom", iconServer(t, []byte("GIF89a not a png")))
+
+	logText, err := m.execute(context.Background(), job)
+	if err != nil {
+		t.Fatalf("execute: %v\n%s", err, logText)
+	}
+	if !strings.Contains(logText, "rejected: not a PNG") {
+		t.Errorf("expected a non-PNG rejection:/n%s", logText)
+	}
+	if strings.Contains(commandLine(logText), " -I ") {
+		t.Errorf("non-PNG icon must not be passed to -I:/n%s", commandLine(logText))
+	}
+}
+
+func TestExecuteCustomPNGIconIsPassed(t *testing.T) {
+	t.Setenv("FAKE_ZSIGN", "1")
+	t.Setenv("FAKE_ZSIGN_EXIT", "0")
+	m, st, job := newExecuteFixture(t)
+	png := []byte("\x89PNG\r\n\x1a\nrest")
+	setIcon(t, st, "", "custom", iconServer(t, png))
+
+	logText, err := m.execute(context.Background(), job)
+	if err != nil {
+		t.Fatalf("execute: %v\n%s", err, logText)
+	}
+	if !strings.Contains(logText, "png=true") {
+		t.Errorf("expected png=true:/n%s", logText)
+	}
+	if !strings.Contains(commandLine(logText), " -I ") {
+		t.Errorf("PNG custom icon should be passed via -I:/n%s", commandLine(logText))
+	}
+}

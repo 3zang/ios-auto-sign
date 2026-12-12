@@ -271,7 +271,10 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	var ver store.AppVersion
 	var cfg store.AppConfig
 	var cert store.Certificate
-	var iconURL string
+	// signIconURL is passed to zsign -I only for an explicit custom icon.
+	// displayIconURL is what the console and install page show; for the default
+	// "original" mode it is the subscription icon, but the IPA keeps its own.
+	var signIconURL, displayIconURL string
 	var ok bool
 	m.st.View(func(d *store.Data) {
 		if a := d.Apps[job.AppID]; a != nil {
@@ -290,12 +293,16 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 		switch cfg.IconSource {
 		case "library":
 			if ic := d.Icons[cfg.IconLibraryID]; ic != nil && ic.Enabled {
-				iconURL = ic.URL
+				signIconURL = ic.URL
+				displayIconURL = ic.URL
 			}
 		case "custom":
-			iconURL = cfg.IconCustomURL
+			signIconURL = cfg.IconCustomURL
+			displayIconURL = cfg.IconCustomURL
 		default:
-			iconURL = app.IconURL
+			// "original" (or unset): keep the IPA's own icon. The subscription
+			// icon is still used for display, but is never passed to zsign -I.
+			displayIconURL = app.IconURL
 		}
 	})
 	// Everything below is written to job.Log so a failed signature can be
@@ -351,9 +358,15 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 	}
 
 	iconInWork := ""
-	if iconURL != "" {
+	if signIconURL != "" {
 		dst := filepath.Join(work, "icon.png")
-		if err := download(ctx, m.downloadHTTP, iconURL, dst); err == nil {
+		if err := download(ctx, m.downloadHTTP, signIconURL, dst); err != nil {
+			diagf("icon=%s download_error=%v", signIconURL, err)
+		} else if !isPNG(dst) {
+			// zsign -I only accepts PNG; a WebP/JPEG/HTML response must not be
+			// passed on, otherwise zsign exits 255 with "Invalid icon file".
+			diagf("icon=%s rejected: not a PNG (zsign -I only accepts PNG)", signIconURL)
+		} else {
 			iconInWork = dst
 		}
 	}
@@ -511,8 +524,8 @@ func (m *Manager) execute(ctx context.Context, job *store.SignJob) (string, erro
 			localIconURL = m.cfg.PublicBaseURL + "/assets/" + artifactID + ".png"
 		}
 	}
-	if localIconURL == "" && strings.HasPrefix(iconURL, "https://") {
-		localIconURL = iconURL
+	if localIconURL == "" && strings.HasPrefix(displayIconURL, "https://") {
+		localIconURL = displayIconURL
 	}
 
 	// The install manifest is generated on demand by the HTTP layer, where the
