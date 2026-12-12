@@ -454,6 +454,25 @@
   }
 
   // ---------- apps ----------
+  // Apps are split into fixed columns. Column membership is assigned once from
+  // the view width and never recomputed when a card expands, so other columns
+  // cannot reflow or flicker (unlike CSS columns, which rebalance on any change).
+  function appColumnCount() {
+    var panel = $('#panel-apps');
+    var width = panel ? panel.clientWidth : 0;
+    if (!width) return 1;
+    return Math.max(1, Math.min(4, Math.floor((width + 20) / 320)));
+  }
+  function appColumns(cards) {
+    var cols = appColumnCount();
+    var buckets = [];
+    for (var i = 0; i < cols; i++) buckets.push([]);
+    cards.forEach(function (html, idx) { buckets[idx % cols].push(html); });
+    return buckets.filter(function (b) { return b.length; }).map(function (b) {
+      return '<div class="app-col">' + b.join('') + '</div>';
+    }).join('');
+  }
+
   // Update details differ in length, which would otherwise put each card's
   // "配置签名元数据" toggle on a different baseline. Match every card head to
   // the tallest one; expanding a card must not move the other toggles.
@@ -476,9 +495,15 @@
     heads.forEach(function (h) { h.style.minHeight = px; });
   }
   var alignTimer = null;
+  var appCols = 0;
   window.addEventListener('resize', function () {
     if (alignTimer) clearTimeout(alignTimer);
-    alignTimer = setTimeout(function () { alignTimer = null; alignAppCards(); }, 120);
+    alignTimer = setTimeout(function () {
+      alignTimer = null;
+      var need = appColumnCount();
+      if (need !== appCols) renderApps(lastApps, lastIcons, lastCerts);
+      else alignAppCards();
+    }, 120);
   });
 
   loaders.apps = async function () {
@@ -572,7 +597,7 @@
               '<button type="button" data-action="sign-app" data-id="' + esc(a.id) + '">立即签名</button></div>' +
           '</form></details>' +
         '</div></div>';
-    }).join('');
+    });
 
     $('#panel-apps').innerHTML =
       '<div class="panel-head"><div>' +
@@ -590,8 +615,9 @@
         '</div>' +
       '</div>' +
       '<div class="hint" style="margin-bottom:14px">自定义图标会写入 IPA（zsign -I），因此安装到设备后的桌面图标也会改变。勾选启用并选择证书后，检测到新版本时会自动创建签名任务。</div>' +
-      '<div class="card-grid">' + (cards ||
-        '<div class="muted">' + (appFilter === 'configured'
+      '<div class="card-grid">' + (cards.length
+        ? appColumns(cards)
+        : '<div class="muted">' + (appFilter === 'configured'
           ? '还没有已配置的应用，切换到「全部」勾选并保存配置。'
           : '暂无应用，请先在「订阅源」中刷新元数据。') + '</div>') + '</div>' +
       (appPages > 1 ? '<div class="pager">' +
@@ -604,11 +630,20 @@
       '</div>' : '');
 
     bindUpdateTips();
+    // Expanding a card hides the cards below it in the same column so the config
+    // panel gets room. Only a class is toggled: no card is re-rendered and other
+    // columns are untouched, so nothing else shifts or flickers. Collapsing
+    // restores the hidden cards.
     $$('#panel-apps .card details').forEach(function (d) {
-      var card = d.closest('.card');
-      var sync = function () { card.classList.toggle('expanded', d.open); };
-      d.addEventListener('toggle', sync);
-      sync();
+      d.addEventListener('toggle', function () {
+        var card = d.closest('.card');
+        var col = card.parentElement;
+        var siblings = Array.prototype.slice.call(col.children);
+        var idx = siblings.indexOf(card);
+        for (var i = idx + 1; i < siblings.length; i++) {
+          siblings[i].classList.toggle('hidden-below', d.open);
+        }
+      });
     });
     $$('.app-config').forEach(function (f) {
       var c = f.dataset.id;
@@ -694,6 +729,7 @@
         alignAppCards();
       };
     }
+    appCols = appColumnCount();
     alignAppCards();
   }
 

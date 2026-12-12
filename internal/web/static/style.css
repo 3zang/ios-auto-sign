@@ -389,15 +389,14 @@ th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; font-s
 tr:last-child td { border-bottom: none; }
 .mono { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
-/* Apps use CSS columns masonry layout. A grid row would grow to the tallest card
-   in that row, leaving a blank gap beside an expanded "配置签名元数据" panel.
-   Columns flow top-to-bottom then left-to-right, and only the column containing
-   the expanded card grows. */
-#panel-apps .card-grid { display: block; column-width: 300px; column-gap: 20px; }
-#panel-apps .card { break-inside: avoid; margin-bottom: 20px; }
-/* App cards already have their own flex alignment; disable the global grid row
-   align-items override because columns do not use rows. */
-#panel-apps .card-grid { align-items: unset; }
+/* Apps use fixed flex columns. Column membership is assigned once in JS and
+   never recomputed when a card expands, so other columns cannot reflow. CSS
+   columns rebalance on content changes and made the right side flicker. */
+#panel-apps .card-grid { display: flex; align-items: flex-start; gap: 20px; }
+#panel-apps .app-col { display: flex; flex-direction: column; gap: 20px; flex: 1 1 0; min-width: 0; }
+/* While a card is expanded, the cards below it in the same column are hidden so
+   the config panel gets room; other columns stay completely untouched. */
+#panel-apps .card.hidden-below { display: none; }
 .card {
   position: relative; padding: 22px; overflow: hidden;
   display: flex; flex-direction: column;
@@ -458,18 +457,6 @@ tr:last-child td { border-bottom: none; }
 .toast.error { background: var(--red); }
 details > summary { cursor: pointer; color: var(--blue); font-size: 13px; font-weight: 600; padding: 4px 0; }
 details[open] > summary { margin-bottom: 6px; }
-/* Expanded app config floats above the cards below it instead of growing the
-   card. Keeping it out of the document flow means the card height never changes,
-   so no other card moves and CSS columns never rebalance. */
-#panel-apps .card.expanded { overflow: visible; z-index: 5; }
-#panel-apps .card.expanded::after { display: none; }
-#panel-apps details[open] > summary { margin-bottom: 0; }
-#panel-apps .card.expanded .app-config {
-  position: absolute; top: 100%; left: 0; right: 0; z-index: 10;
-  margin-top: 10px; padding: 18px;
-  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
-  background: var(--surface-solid); box-shadow: 0 20px 60px rgba(0, 0, 0, .22);
-}
 
 /* per-app version update detail: a "更多" button opens the full changelog popup */
 .app-update { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
