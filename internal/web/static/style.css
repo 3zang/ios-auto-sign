@@ -371,6 +371,11 @@ button:disabled { opacity: .5; cursor: default; transform: none; }
 .status-cell, .source-actions, .source-actions button, .form-row label.inline, .app-config label.inline { white-space: nowrap; }
 .source-actions { min-width: 0; }
 .source-url { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
+/* Clickable source name: looks like the old bold label, with an edit affordance. */
+.source-name-edit { padding: 2px 4px; margin: -2px -4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; cursor: text; }
+.source-name-edit b { font-weight: 650; }
+.source-name-edit:hover { border-color: var(--border-strong); background: var(--surface-muted); text-decoration: underline dotted; }
+.source-name-input { width: 100%; min-width: 140px; }
 .source-actions .row-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .source-actions .row-actions button { flex: 0 0 auto; }
 .icon-thumb-btn { padding: 0; border: 0; background: transparent; line-height: 0; }

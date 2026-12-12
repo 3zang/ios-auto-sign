@@ -364,7 +364,11 @@
       var myInterval = s.my_interval || 0;
       var effective = myInterval || s.default_interval || s.interval_minutes || pub.poll_minutes || 30;
       var flag = myInterval ? '<span class="interval-flag mine">' + tr('我的') + '</span>' : '<span class="interval-flag def">' + tr('默认') + '</span>';
-      return '<tr><td data-i18n-skip><b>' + esc(s.name) + '</b></td>' +
+      var canRename = !!me && (me.role === 'admin' || (s.owner_id && s.owner_id === me.id));
+      var nameCell = canRename
+        ? '<button type="button" class="source-name source-name-edit" data-action="rename-source" data-id="' + esc(s.id) + '" title="' + tr('点击修改名称') + '"><b>' + esc(s.name) + '</b></button>'
+        : '<b>' + esc(s.name) + '</b>';
+      return '<tr><td data-i18n-skip>' + nameCell + '</td>' +
         '<td class="mono source-url" title="' + esc(s.url) + '">' + esc(s.url) + '</td>' +
         '<td class="status-cell">' + (s.enabled ? '<span class="tag ok">启用</span>' : '<span class="tag">停用</span>') + '</td>' +
         '<td><div class="stepper" data-id="' + esc(s.id) + '" data-value="' + effective + '">' +
@@ -559,7 +563,7 @@
       var icon = a.icon_url ? '<img src="' + esc(a.icon_url) + '" alt="">' : '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">';
       var src = c.icon_source || 'original';
       var sourceBadge = '<span class="source-badge" data-i18n-skip>' +
-        esc(tr('来自')) + ' ' + esc(a.source_name || tr('未知源')) + '</span>';
+        esc(a.source_name || tr('未知源')) + '</span>';
       var nameHTML = a.release_url
         ? '<a class="name app-name-link" data-i18n-skip href="' + esc(a.release_url) +
           '" target="_blank" rel="noopener noreferrer" title="' + esc(tr('GitHub 发布页')) + '">' + esc(a.name) + '</a>'
@@ -787,7 +791,12 @@
 
   // ---------- certificates ----------
   loaders.certs = async function () {
-    var list = await api('/api/certificates');
+    // Newest first, matching jobs/artifacts. The API returns map order, which
+    // is unstable, so sort explicitly by upload time with id as a tie-breaker.
+    var list = (await api('/api/certificates')).slice().sort(function (a, b) {
+      var d = String(b.created_at || '').localeCompare(String(a.created_at || ''));
+      return d || String(a.id).localeCompare(String(b.id));
+    });
     var rows = list.map(function (c) {
       return '<tr><td data-i18n-skip>' + esc(c.name) + '</td>' +
         '<td>' + (c.has_provision ? '<span class="tag ok">三件套完整</span>' : '<span class="tag err">缺描述文件</span>') + '</td>' +
@@ -1409,6 +1418,46 @@
             btn.disabled = false;
           }
           await loaders.sources();
+          break;
+        }
+        case 'rename-source': {
+          var src = sourcesCache.filter(function (s) { return s.id === id; })[0];
+          if (!src) throw new Error(tr('订阅源不存在'));
+          var cell = btn.parentElement;
+          var input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'source-name-input';
+          input.value = src.name || '';
+          btn.hidden = true;
+          cell.appendChild(input);
+          input.focus(); input.select();
+          var done = false;
+          var finish = async function (save) {
+            if (done) return;
+            done = true;
+            var name = input.value.trim();
+            if (!save || !name || name === src.name) {
+              input.remove(); btn.hidden = false;
+              return;
+            }
+            input.disabled = true;
+            try {
+              await api('/api/sources/' + encodeURIComponent(id), json('PUT', {
+                name: name, url: src.url,
+                enabled: src.enabled, interval_minutes: src.interval_minutes
+              }));
+              toast(tr('订阅源名称已更新'));
+              await loaders.sources();
+            } catch (err) {
+              input.remove(); btn.hidden = false;
+              fail(err);
+            }
+          };
+          input.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+            else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+          });
+          input.addEventListener('blur', function () { finish(true); });
           break;
         }
         case 'refresh-source': {
