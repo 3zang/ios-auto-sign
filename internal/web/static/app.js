@@ -454,29 +454,6 @@
   }
 
   // ---------- apps ----------
-  // Apps are laid out as independent columns instead of a CSS Grid. A grid row
-  // is as tall as its tallest cell, so expanding "配置签名元数据" on one card left
-  // a large empty area beside it in the same row. Splitting the cards into
-  // vertical flex columns means an expanded card only grows its own column.
-  function appColumnCount() {
-    var panel = $('#panel-apps');
-    var grid = panel && panel.querySelector('.card-grid');
-    var width = grid ? grid.getBoundingClientRect().width : 0;
-    if (!width) return 1;
-    // Matches the previous `minmax(300px, 1fr)` grid: 300px per column, 20px gap.
-    return Math.max(1, Math.floor((width + 20) / 320));
-  }
-
-  function appColumns(cards) {
-    var cols = appColumnCount();
-    var buckets = [];
-    for (var i = 0; i < cols; i++) buckets.push([]);
-    cards.forEach(function (html, idx) { buckets[idx % cols].push(html); });
-    return buckets.filter(function (b) { return b.length; }).map(function (b) {
-      return '<div class="app-col">' + b.join('') + '</div>';
-    }).join('');
-  }
-
   // Update details differ in length, which would otherwise put each card's
   // "配置签名元数据" toggle on a different baseline. Match every card head to
   // the tallest one; expanding a card must not move the other toggles.
@@ -499,16 +476,9 @@
     heads.forEach(function (h) { h.style.minHeight = px; });
   }
   var alignTimer = null;
-  var alignCols = 0;
   window.addEventListener('resize', function () {
     if (alignTimer) clearTimeout(alignTimer);
-    alignTimer = setTimeout(function () {
-      alignTimer = null;
-      alignAppCards();
-      // Column count depends on width, so a resize may need a re-flow.
-      var need = appColumnCount();
-      if (need !== alignCols) renderApps(lastApps, lastIcons, lastCerts);
-    }, 120);
+    alignTimer = setTimeout(function () { alignTimer = null; alignAppCards(); }, 120);
   });
 
   loaders.apps = async function () {
@@ -620,9 +590,8 @@
         '</div>' +
       '</div>' +
       '<div class="hint" style="margin-bottom:14px">自定义图标会写入 IPA（zsign -I），因此安装到设备后的桌面图标也会改变。勾选启用并选择证书后，检测到新版本时会自动创建签名任务。</div>' +
-      '<div class="card-grid">' + (cards.length
-        ? appColumns(cards)
-        : '<div class="muted">' + (appFilter === 'configured'
+      '<div class="card-grid">' + (cards ||
+        '<div class="muted">' + (appFilter === 'configured'
           ? '还没有已配置的应用，切换到「全部」勾选并保存配置。'
           : '暂无应用，请先在「订阅源」中刷新元数据。') + '</div>') + '</div>' +
       (appPages > 1 ? '<div class="pager">' +
@@ -719,7 +688,6 @@
         alignAppCards();
       };
     }
-    alignCols = appColumnCount();
     alignAppCards();
   }
 

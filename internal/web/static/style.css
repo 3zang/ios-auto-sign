@@ -389,12 +389,15 @@ th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; font-s
 tr:last-child td { border-bottom: none; }
 .mono { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
-/* Apps use one flex column per visual column. A CSS Grid row is as tall as its
-   tallest item, so expanding "配置签名元数据" on one card leaves a large empty
-   gap beside it even with align-items:start. Independent columns mean an
-   expanded card only grows its own column. */
-#panel-apps .card-grid { display: flex; align-items: flex-start; gap: 20px; }
-#panel-apps .app-col { display: flex; flex-direction: column; gap: 20px; flex: 1 1 0; min-width: 0; }
+/* Apps use CSS columns masonry layout. A grid row would grow to the tallest card
+   in that row, leaving a blank gap beside an expanded "配置签名元数据" panel.
+   Columns flow top-to-bottom then left-to-right, and only the column containing
+   the expanded card grows. */
+#panel-apps .card-grid { display: block; column-width: 300px; column-gap: 20px; }
+#panel-apps .card { break-inside: avoid; margin-bottom: 20px; }
+/* App cards already have their own flex alignment; disable the global grid row
+   align-items override because columns do not use rows. */
+#panel-apps .card-grid { align-items: unset; }
 .card {
   position: relative; padding: 22px; overflow: hidden;
   display: flex; flex-direction: column;
